@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "holdfast"
+version = "0.1.0"
+description = "Typed client for Holdfast, the durable memory and state engine for AI agents."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+dependencies = []
+classifiers = [
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/holdfast-db/holdfast"
+Documentation = "https://github.com/holdfast-db/holdfast/blob/main/docs/api.md"
+
+[tool.setuptools]
+packages = ["holdfast"]
+
+[tool.setuptools.package-data]
+holdfast = ["py.typed"]

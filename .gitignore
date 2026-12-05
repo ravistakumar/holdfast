@@ -1,0 +1,16 @@
+# Build output
+/bin/
+/dist/
+/holdfast
+*.test
+*.out
+
+# Local data and settings
+holdfast-data/
+.env
+
+# Editors, tools, operating systems
+.claude/
+.idea/
+.vscode/
+.DS_Store

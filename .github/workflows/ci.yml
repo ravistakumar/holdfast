@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }}, Go ${{ matrix.go }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Go the module supports (see go.mod) and the newest.
+          - { os: ubuntu-latest, go: "1.24.x" }
+          - { os: ubuntu-latest, go: stable }
+          - { os: macos-latest, go: stable }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.go }}
+      - name: Check formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt (run: make fmt):"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: Check that go.mod is tidy and dependency-free
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod
+          test ! -e go.sum || { echo "Holdfast depends only on the standard library; go.sum should not exist."; exit 1; }
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race -count=1 ./...
+      - name: Build for other platforms
+        if: matrix.os == 'ubuntu-latest' && matrix.go == 'stable'
+        run: |
+          for target in linux/arm64 darwin/arm64 windows/amd64 freebsd/amd64; do
+            echo "building for $target"
+            GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 go build -o /dev/null ./...
+          done
+
+  # The Go tests never open a socket. This job runs the real binary on localhost
+  # and executes the commands and code blocks of the documentation as printed,
+  # and the test suites of the Python and TypeScript clients against it.
+  e2e:
+    name: End to end (binary, documentation and SDKs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - uses: actions/setup-node@v5
+        with:
+          # 22.18 and newer run TypeScript files directly, as the examples do.
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: sdk/typescript/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: sdk/typescript
+      - run: make e2e
+
+  # Windows builds are checked above. Running the tests there is informative
+  # but not yet required: nobody has run Holdfast on Windows in anger.
+  test-windows:
+    name: Test (windows-latest, experimental)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: go test -count=1 ./...
+
+  # The promise in the README is that `docker compose up` gives you a working
+  # server. This job keeps that promise honest.
+  compose:
+    name: Docker Compose quick start
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Start Holdfast
+        run: docker compose up --build --detach --wait --wait-timeout 120
+      - name: Run the quick start against it
+        run: ./examples/quickstart.sh
+      - name: Run the Python example against it
+        run: python3 examples/python/agent_memory.py
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Run the TypeScript example against it
+        run: node examples/typescript/agent_memory.ts
+      - name: Check that data survives a restart
+        run: |
+          docker compose restart
+          docker compose up --detach --wait --wait-timeout 60
+          curl -fsS http://localhost:4653/v1/memory_search -d '{"query": "TypeScript"}' | grep -q "Ada prefers"
+      - name: Show logs
+        if: always()
+        run: docker compose logs --no-color
+      - name: Stop
+        if: always()
+        run: docker compose down --volumes

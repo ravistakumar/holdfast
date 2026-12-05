@@ -1,0 +1,183 @@
+package filter
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+// parse builds a Filter from JSON text, the form filters arrive in.
+func parse(t *testing.T, text string) *Filter {
+	t.Helper()
+	var raw map[string]any
+	if err := json.Unmarshal([]byte(text), &raw); err != nil {
+		t.Fatalf("bad test filter %s: %v", text, err)
+	}
+	f, err := Parse(raw)
+	if err != nil {
+		t.Fatalf("Parse(%s): %v", text, err)
+	}
+	return f
+}
+
+func object(t *testing.T, text string) map[string]any {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(text), &doc); err != nil {
+		t.Fatalf("bad test document %s: %v", text, err)
+	}
+	return doc
+}
+
+func TestMatch(t *testing.T) {
+	doc := `{
+		"project": "atlas",
+		"priority": 3,
+		"score": 0.75,
+		"done": false,
+		"tags": ["urgent", "backend"],
+		"owner": {"team": "infra", "id": 42},
+		"note": null,
+		"when": "2026-03-01T10:00:00Z",
+		"a.b": "literal-dot"
+	}`
+
+	for _, tc := range []struct {
+		filter string
+		want   bool
+	}{
+		// Equality.
+		{`{"project": "atlas"}`, true},
+		{`{"project": "zephyr"}`, false},
+		{`{"priority": 3}`, true},
+		{`{"priority": 3.0}`, true},
+		{`{"priority": "3"}`, false},
+		{`{"done": false}`, true},
+		{`{"done": true}`, false},
+		{`{"project": {"$eq": "atlas"}}`, true},
+		{`{"project": {"$ne": "atlas"}}`, false},
+		{`{"project": {"$ne": "zephyr"}}`, true},
+		{`{"missing": {"$ne": "x"}}`, true},
+
+		// Several fields are ANDed.
+		{`{"project": "atlas", "priority": 3}`, true},
+		{`{"project": "atlas", "priority": 4}`, false},
+
+		// Comparisons.
+		{`{"priority": {"$gt": 2}}`, true},
+		{`{"priority": {"$gt": 3}}`, false},
+		{`{"priority": {"$gte": 3}}`, true},
+		{`{"priority": {"$lt": 3}}`, false},
+		{`{"priority": {"$lte": 3}}`, true},
+		{`{"priority": {"$gte": 2, "$lt": 5}}`, true},
+		{`{"priority": {"$gte": 4, "$lt": 5}}`, false},
+		{`{"score": {"$gt": 0.5}}`, true},
+		{`{"when": {"$gte": "2026-01-01T00:00:00Z"}}`, true},
+		{`{"when": {"$lt": "2026-01-01T00:00:00Z"}}`, false},
+		{`{"project": {"$gt": 1}}`, false}, // different kinds never compare
+		{`{"missing": {"$gt": 1}}`, false},
+
+		// Arrays match if any element matches.
+		{`{"tags": "urgent"}`, true},
+		{`{"tags": "frontend"}`, false},
+		{`{"tags": ["urgent", "backend"]}`, true},
+		{`{"tags": {"$in": ["frontend", "backend"]}}`, true},
+		{`{"tags": {"$nin": ["frontend", "mobile"]}}`, true},
+		{`{"tags": {"$nin": ["urgent"]}}`, false},
+		{`{"tags": {"$ne": "urgent"}}`, false},
+
+		// $in and $nin on scalars.
+		{`{"project": {"$in": ["atlas", "zephyr"]}}`, true},
+		{`{"project": {"$in": []}}`, false},
+		{`{"project": {"$nin": ["zephyr"]}}`, true},
+		{`{"missing": {"$in": ["x"]}}`, false},
+		{`{"missing": {"$nin": ["x"]}}`, true},
+
+		// Existence and null.
+		{`{"project": {"$exists": true}}`, true},
+		{`{"missing": {"$exists": true}}`, false},
+		{`{"missing": {"$exists": false}}`, true},
+		{`{"note": {"$exists": true}}`, true},
+		{`{"note": null}`, true},
+		{`{"missing": null}`, true},
+		{`{"project": null}`, false},
+
+		// Nested paths, and keys that literally contain a dot.
+		{`{"owner.team": "infra"}`, true},
+		{`{"owner.id": {"$gte": 40}}`, true},
+		{`{"owner.team.name": "infra"}`, false},
+		{`{"owner": {"team": "infra", "id": 42}}`, true},
+		{`{"owner": {"team": "infra"}}`, false},
+		{`{"a.b": "literal-dot"}`, true},
+
+		// Logical operators.
+		{`{"$or": [{"project": "zephyr"}, {"priority": 3}]}`, true},
+		{`{"$or": [{"project": "zephyr"}, {"priority": 4}]}`, false},
+		{`{"$and": [{"project": "atlas"}, {"tags": "backend"}]}`, true},
+		{`{"$and": [{"project": "atlas"}, {"tags": "mobile"}]}`, false},
+		{`{"$not": {"project": "zephyr"}}`, true},
+		{`{"$not": {"project": "atlas"}}`, false},
+		{`{"project": "atlas", "$or": [{"done": true}, {"owner.team": "infra"}]}`, true},
+		{`{"$or": [{"$and": [{"priority": {"$gt": 5}}]}, {"$not": {"done": true}}]}`, true},
+	} {
+		if got := parse(t, tc.filter).Match(object(t, doc)); got != tc.want {
+			t.Errorf("%s matched = %v, want %v", tc.filter, got, tc.want)
+		}
+	}
+}
+
+func TestNilAndEmpty(t *testing.T) {
+	f, err := Parse(nil)
+	if err != nil || f != nil {
+		t.Fatalf("Parse(nil) = %v, %v; want nil, nil", f, err)
+	}
+	if !f.Match(map[string]any{"a": 1}) || !f.Match(nil) {
+		t.Fatal("a nil filter must match everything")
+	}
+	if f, _ := Parse(map[string]any{}); f != nil {
+		t.Fatal("an empty filter must parse to nil")
+	}
+	// A real filter against a nil document: fields are simply missing.
+	if parse(t, `{"a": 1}`).Match(nil) {
+		t.Fatal("nil document matched an equality filter")
+	}
+	if !parse(t, `{"a": {"$exists": false}}`).Match(nil) {
+		t.Fatal("nil document did not match $exists false")
+	}
+}
+
+func TestGoNumericTypes(t *testing.T) {
+	// Callers embedding the engine pass Go values, not decoded JSON.
+	f := parse(t, `{"n": {"$gte": 3}, "m": 7}`)
+	if !f.Match(map[string]any{"n": int64(3), "m": uint8(7)}) {
+		t.Fatal("Go integer types did not match numeric operands")
+	}
+	if f.Match(map[string]any{"n": 2, "m": 7}) {
+		t.Fatal("2 matched $gte 3")
+	}
+}
+
+func TestParseErrors(t *testing.T) {
+	for _, tc := range []struct{ filter, want string }{
+		{`{"$nor": []}`, `unknown operator "$nor"`},
+		{`{"a": {"$regex": "x"}}`, `unknown operator "$regex"`},
+		{`{"a": {"$gt": true}}`, `$gt needs a number or a string`},
+		{`{"a": {"$in": "x"}}`, `$in needs an array`},
+		{`{"a": {"$exists": 1}}`, `$exists needs true or false`},
+		{`{"a": {"$gt": 1, "b": 2}}`, `mixes operators with the plain key "b"`},
+		{`{"$or": []}`, `$or must be a non-empty array`},
+		{`{"$or": {"a": 1}}`, `$or must be a non-empty array`},
+		{`{"$and": [1]}`, `$and[0] must be a filter object`},
+		{`{"$not": [1]}`, `$not must be a filter object`},
+		{`{"$not":{"$not":{"$not":{"$not":{"$not":{"$not":{"$not":{"$not":{"$not":{"$not":{"a":1}}}}}}}}}}}`, `nested too deeply`},
+	} {
+		var raw map[string]any
+		if err := json.Unmarshal([]byte(tc.filter), &raw); err != nil {
+			t.Fatalf("bad test filter %s: %v", tc.filter, err)
+		}
+		_, err := Parse(raw)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("Parse(%s) error = %v, want it to contain %q", tc.filter, err, tc.want)
+		}
+	}
+}

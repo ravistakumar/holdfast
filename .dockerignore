@@ -1,0 +1,17 @@
+# Keep the build context to what the build needs: Go sources and go.mod.
+.git
+.github
+.claude
+.env
+.env.*
+bin
+dist
+holdfast-data
+docs
+examples
+scripts
+*.md
+Dockerfile
+docker-compose.yml
+.dockerignore
+.gitignore

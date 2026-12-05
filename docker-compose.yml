@@ -1,0 +1,55 @@
+# Holdfast in one command:
+#
+#     docker compose up
+#
+# The API is then at http://localhost:4653 and the MCP endpoint at
+# http://localhost:4653/mcp. Data lives in the "holdfast-data" volume and
+# survives restarts and upgrades.
+#
+# Every setting below has a working default. To change one, put it in a file
+# named .env next to this one (see .env.example) or export it in your shell.
+
+services:
+  holdfast:
+    build: .
+    image: holdfast:local
+    restart: unless-stopped
+    ports:
+      # Published to this machine only. Before changing this to serve other
+      # machines, set HOLDFAST_API_KEYS: without keys, every caller is trusted.
+      - "127.0.0.1:${HOLDFAST_PORT:-4653}:4653"
+    environment:
+      # Require an API key: one key, or several as name:key,name:key.
+      HOLDFAST_API_KEYS: ${HOLDFAST_API_KEYS:-}
+      # How text becomes vectors. "hash" needs nothing and matches on shared
+      # words; "openai" calls any OpenAI-compatible embeddings API (OpenAI,
+      # Ollama, vLLM, LM Studio) for search by meaning; "none" turns vectors off.
+      HOLDFAST_EMBEDDER: ${HOLDFAST_EMBEDDER:-hash}
+      HOLDFAST_EMBEDDER_URL: ${HOLDFAST_EMBEDDER_URL:-}
+      HOLDFAST_EMBEDDER_MODEL: ${HOLDFAST_EMBEDDER_MODEL:-}
+      HOLDFAST_EMBEDDER_API_KEY: ${HOLDFAST_EMBEDDER_API_KEY:-}
+      HOLDFAST_EMBEDDER_DIMS: ${HOLDFAST_EMBEDDER_DIMS:-}
+      # Web origins whose pages may call the server from a browser, for
+      # example http://localhost:6274 for the MCP Inspector.
+      HOLDFAST_ALLOWED_ORIGINS: ${HOLDFAST_ALLOWED_ORIGINS:-}
+      # Tools offered to agents at /mcp: core, all or admin.
+      HOLDFAST_MCP_TOOLS: ${HOLDFAST_MCP_TOOLS:-core}
+      # How much history to keep: "all", or a duration (30d) / a record count.
+      # Older log files are deleted, and with them the data deleted before then.
+      HOLDFAST_RETAIN_FOR: ${HOLDFAST_RETAIN_FOR:-all}
+      HOLDFAST_RETAIN_RECORDS: ${HOLDFAST_RETAIN_RECORDS:-all}
+      HOLDFAST_LOG_LEVEL: ${HOLDFAST_LOG_LEVEL:-info}
+    volumes:
+      - holdfast-data:/data
+    extra_hosts:
+      # Lets the container reach a model server on this machine (such as
+      # Ollama) at http://host.docker.internal:<port>, on Linux as well.
+      - "host.docker.internal:host-gateway"
+    # The server needs nothing beyond its data volume.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  holdfast-data:

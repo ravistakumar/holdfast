@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/holdfast-db/holdfast/security/advisories/new
+    about: Please report security problems privately. See SECURITY.md.
+  - name: Ask a question
+    url: https://github.com/holdfast-db/holdfast/discussions
+    about: Questions about using Holdfast, and ideas that are not yet a concrete proposal.
