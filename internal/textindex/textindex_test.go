@@ -124,3 +124,36 @@ func TestDeterministicOrderOnTies(t *testing.T) {
 		}
 	}
 }
+
+// Search keeps only the best k while scoring, so it must return exactly what
+// ranking every scored document and cutting the list would: same hits, same
+// order, ties broken by ID. It also asks the filter once per document, however
+// many query terms that document matches.
+func TestTopKMatchesFullRanking(t *testing.T) {
+	ix := New()
+	words := []string{"alpha", "beta", "gamma", "delta", "eps"}
+	for i := 0; i < 300; i++ {
+		// Few distinct texts, so many documents tie on score.
+		ix.Upsert(fmt.Sprintf("d%03d", i), strings.Join(words[:1+i%4], " ")+" "+words[i%5])
+	}
+	calls := map[string]int{}
+	allow := func(id string) bool { calls[id]++; return id[len(id)-1] != '7' }
+	all := ix.Search("alpha beta gamma eps", 1000, allow)
+	for id, n := range calls {
+		if n != 1 {
+			t.Fatalf("filter asked %d times about %s", n, id)
+		}
+	}
+	for i := 1; i < len(all); i++ {
+		if !better(all[i-1], all[i]) {
+			t.Fatalf("hits %d and %d are out of order: %+v %+v", i-1, i, all[i-1], all[i])
+		}
+	}
+	for _, k := range []int{1, 7, 50, len(all), len(all) + 5} {
+		got := ix.Search("alpha beta gamma eps", k, allow)
+		want := all[:min(k, len(all))]
+		if ids(got) != ids(want) {
+			t.Fatalf("k=%d: got %s, want %s", k, ids(got), ids(want))
+		}
+	}
+}

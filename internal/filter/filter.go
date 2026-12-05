@@ -299,6 +299,16 @@ func matches(value any, found bool, want any) bool {
 }
 
 func equal(a, b any) bool {
+	// Strings and booleans are most of what metadata holds; compare them
+	// directly instead of through reflection, which is the slow path.
+	switch x := a.(type) {
+	case string:
+		y, ok := b.(string)
+		return ok && x == y
+	case bool:
+		y, ok := b.(bool)
+		return ok && x == y
+	}
 	if fa, ok := toFloat(a); ok {
 		fb, ok := toFloat(b)
 		return ok && fa == fb

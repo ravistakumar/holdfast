@@ -6,6 +6,7 @@
 package textindex
 
 import (
+	"container/heap"
 	"math"
 	"sort"
 	"unicode"
@@ -111,11 +112,17 @@ func (ix *Index) Search(query string, k int, allow func(id string) bool) []Hit {
 	if k <= 0 || len(ix.docs) == 0 {
 		return nil
 	}
-	seen := make(map[string]bool)
-	scores := make(map[string]float64)
 	n := float64(len(ix.docs))
 	avgLen := float64(ix.totalLen) / n
 
+	// allowed remembers the caller's verdict on each document, so a filter
+	// is evaluated once per document and not once per matching term.
+	var allowed map[string]bool
+	if allow != nil {
+		allowed = make(map[string]bool)
+	}
+	seen := make(map[string]bool)
+	scores := make(map[string]float64)
 	for _, term := range Tokenize(query) {
 		if seen[term] {
 			continue
@@ -130,29 +137,63 @@ func (ix *Index) Search(query string, k int, allow func(id string) bool) []Hit {
 		// in most documents.
 		idf := math.Log(1 + (n-df+0.5)/(df+0.5))
 		for id, tf := range postings {
-			if allow != nil && !allow(id) {
-				continue
+			if allowed != nil {
+				ok, known := allowed[id]
+				if !known {
+					ok = allow(id)
+					allowed[id] = ok
+				}
+				if !ok {
+					continue
+				}
 			}
 			f := float64(tf)
 			norm := 1 - b + b*float64(ix.docs[id].length)/avgLen
 			scores[id] += idf * f * (k1 + 1) / (f + k1*norm)
 		}
 	}
+	return topK(scores, k)
+}
 
-	hits := make([]Hit, 0, len(scores))
+// topK returns the k best-scoring documents, best first, ties broken by ID.
+// A query made of common words scores most of the index, so it keeps a heap
+// of k instead of sorting every scored document.
+func topK(scores map[string]float64, k int) []Hit {
+	worst := make(worstFirst, 0, min(k, len(scores)))
 	for id, s := range scores {
-		hits = append(hits, Hit{ID: id, Score: s})
-	}
-	sort.Slice(hits, func(i, j int) bool {
-		if hits[i].Score != hits[j].Score {
-			return hits[i].Score > hits[j].Score
+		h := Hit{ID: id, Score: s}
+		if len(worst) < k {
+			heap.Push(&worst, h)
+		} else if better(h, worst[0]) {
+			worst[0] = h
+			heap.Fix(&worst, 0)
 		}
-		return hits[i].ID < hits[j].ID
-	})
-	if len(hits) > k {
-		hits = hits[:k]
 	}
+	hits := []Hit(worst)
+	sort.Slice(hits, func(i, j int) bool { return better(hits[i], hits[j]) })
 	return hits
+}
+
+// better reports whether a ranks ahead of b.
+func better(a, b Hit) bool {
+	if a.Score != b.Score {
+		return a.Score > b.Score
+	}
+	return a.ID < b.ID
+}
+
+// worstFirst is a heap of hits with the worst on top.
+type worstFirst []Hit
+
+func (h worstFirst) Len() int           { return len(h) }
+func (h worstFirst) Less(i, j int) bool { return better(h[j], h[i]) }
+func (h worstFirst) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *worstFirst) Push(x any)        { *h = append(*h, x.(Hit)) }
+func (h *worstFirst) Pop() any {
+	old := *h
+	x := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return x
 }
 
 // Tokenize splits text into lowercase terms. Letters and digits form words;

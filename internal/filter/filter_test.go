@@ -181,3 +181,20 @@ func TestParseErrors(t *testing.T) {
 		}
 	}
 }
+
+// Strings and booleans have their own fast comparison; it must agree with
+// the general rule that values of different kinds are never equal.
+func TestEqualAcrossKinds(t *testing.T) {
+	for _, c := range []struct {
+		a, b any
+		want bool
+	}{
+		{"x", "x", true}, {"x", "y", false}, {"1", float64(1), false}, {float64(1), "1", false},
+		{true, true, true}, {true, false, false}, {true, float64(1), false}, {"true", true, false},
+		{float64(2), 2, true}, {nil, nil, true}, {[]any{"a"}, []any{"a"}, true},
+	} {
+		if got := equal(c.a, c.b); got != c.want {
+			t.Errorf("equal(%#v, %#v) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
