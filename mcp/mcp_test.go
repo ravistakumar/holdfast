@@ -324,6 +324,11 @@ func TestToolSetIsACeiling(t *testing.T) {
 			t.Errorf("%s: the refusal does not explain itself: %q", c.target, body)
 		}
 	}
+	// An unset tool set is reported as the default it stands for, so the
+	// operator reading the refusal learns which set they are on.
+	if rec, _ := post(t, coreServer, "/mcp?tools=all", list, nil); !strings.Contains(rec.Body.String(), `at most the "core" tool set`) {
+		t.Errorf("an unset tool set is not named core in the refusal: %q", rec.Body.String())
+	}
 
 	// A narrowed connection cannot call what it was not offered.
 	drop := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"namespace_delete","arguments":{"namespace":"default","confirm":"default"}}}`

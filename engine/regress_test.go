@@ -20,6 +20,21 @@ import (
 // Regression tests for defects found by review. Each one names the property
 // that was violated.
 
+// A state built without a history size keeps the default, never zero: with
+// zero, every state.put would trim the document's whole history, including
+// the version it just wrote. Open defaults the option first, so only a direct
+// caller (a snapshot loader, a test) can reach this.
+func TestStateWithoutHistorySizeKeepsTheDefault(t *testing.T) {
+	for _, n := range []int{0, -1} {
+		if got := newState(n).historyCap; got != defaultStateHistory {
+			t.Errorf("newState(%d) keeps %d versions, want %d", n, got, defaultStateHistory)
+		}
+	}
+	if got := newState(3).historyCap; got != 3 {
+		t.Errorf("newState(3) keeps %d versions", got)
+	}
+}
+
 // Nothing may reach the log that replay cannot read back. A record that
 // encodes but does not decode would make the namespace unopenable for good,
 // so such a write has to fail before it is made durable.
