@@ -701,6 +701,18 @@ func TestReplayReproducesLiveState(t *testing.T) {
 	opts.SnapshotEvery = 10 // periodic snapshots part way through the workload
 	e := open(t, opts)
 	workload(t, e.Namespace("agent"))
+	// Periodic snapshots run in the background and take the state as it is
+	// when they get to it, so the last one can land at the very end of the
+	// workload. Then write a few more records, so that there is a tail after
+	// it to replay; the next periodic snapshot is still far off.
+	ns := must(e.open("agent", false))(t)
+	ns.bg.Wait()
+	ns.wmu.Lock()
+	atEnd := ns.st.seq < ns.snapSeq+2
+	ns.wmu.Unlock()
+	for i := 0; atEnd && i < 3; i++ {
+		must(e.Namespace("agent").PutState(ctx, StatePut{Key: fmt.Sprintf("tail-%d", i), Value: json.RawMessage(`1`)}))(t)
+	}
 	live := dump(t, e.Namespace("agent"))
 	liveImage := stateImage(t, e, "agent")
 	liveLog := must(e.Namespace("agent").ReadLog(0, 1000))(t)
@@ -737,11 +749,18 @@ func TestReplayReproducesLiveState(t *testing.T) {
 	// From the snapshot written at shutdown: nothing to replay.
 	reopen("snapshot", opts, liveLog.LastSeq).Close()
 
-	// From a periodic snapshot and the records after it.
-	os.Remove(snaps[len(snaps)-1].path)
-	tail := snaps[len(snaps)-2].seq
-	if tail >= liveLog.LastSeq-2 {
-		t.Fatalf("the periodic snapshot at %d leaves no tail to replay", tail)
+	// From a periodic snapshot and the records after it: the newest one
+	// that leaves a few records to replay.
+	var tail uint64
+	for _, sn := range snaps {
+		if sn.seq+2 <= liveLog.LastSeq {
+			tail = sn.seq
+		} else {
+			os.Remove(sn.path)
+		}
+	}
+	if tail == 0 {
+		t.Fatalf("no periodic snapshot leaves a tail to replay: %+v", snaps)
 	}
 	noSnapshots := opts
 	noSnapshots.SnapshotEvery = -1
