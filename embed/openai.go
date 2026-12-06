@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -42,6 +43,7 @@ type OpenAIConfig struct {
 // OpenAI embeds text by calling an OpenAI-compatible /embeddings endpoint.
 type OpenAI struct {
 	url      string
+	shown    string // url as error messages show it: no credentials
 	model    string
 	apiKey   string
 	dims     int
@@ -73,6 +75,7 @@ func NewOpenAI(cfg OpenAIConfig) (*OpenAI, error) {
 	}
 	return &OpenAI{
 		url:      base + "/embeddings",
+		shown:    showURL(base + "/embeddings"),
 		model:    model,
 		apiKey:   cfg.APIKey,
 		dims:     cfg.Dims,
@@ -146,6 +149,28 @@ func (o *OpenAI) Embed(ctx context.Context, texts []string) ([][]float32, error)
 	return nil, lastErr
 }
 
+// showURL returns u without the parts that may hold credentials (user
+// information and query string), for error messages, which reach callers.
+func showURL(u string) string {
+	parsed, err := url.Parse(u)
+	if err != nil {
+		return "the configured embedding URL"
+	}
+	parsed.User = nil
+	parsed.RawQuery = ""
+	parsed.ForceQuery = false
+	return parsed.String()
+}
+
+// scrub removes the API key from text an embedding API sent back; some quote
+// a rejected key in their error message.
+func (o *OpenAI) scrub(text string) string {
+	if o.apiKey == "" {
+		return text
+	}
+	return strings.ReplaceAll(text, o.apiKey, "[the configured key]")
+}
+
 // call makes one HTTP request. retry reports whether the failure is worth
 // another attempt.
 func (o *OpenAI) call(ctx context.Context, body []byte, want int) (vecs [][]float32, retry bool, err error) {
@@ -163,7 +188,11 @@ func (o *OpenAI) call(ctx context.Context, body []byte, want int) (vecs [][]floa
 		if ctx.Err() != nil {
 			return nil, false, ctx.Err()
 		}
-		return nil, true, fmt.Errorf("embedding request to %s failed: %w", o.url, err)
+		var uerr *url.Error
+		if errors.As(err, &uerr) {
+			err = uerr.Err // its message repeats the URL, query string included
+		}
+		return nil, true, fmt.Errorf("embedding request to %s failed: %w", o.shown, err)
 	}
 	defer resp.Body.Close()
 
@@ -171,12 +200,12 @@ func (o *OpenAI) call(ctx context.Context, body []byte, want int) (vecs [][]floa
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
 		retry = resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
 		return nil, retry, fmt.Errorf("embedding API %s returned %s: %s",
-			o.url, resp.Status, strings.TrimSpace(string(snippet)))
+			o.shown, resp.Status, o.scrub(strings.TrimSpace(string(snippet))))
 	}
 
 	var parsed openAIResponse
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 256<<20)).Decode(&parsed); err != nil {
-		return nil, false, fmt.Errorf("embedding API %s returned an unreadable response: %w", o.url, err)
+		return nil, false, fmt.Errorf("embedding API %s returned an unreadable response: %w", o.shown, err)
 	}
 	if len(parsed.Data) != want {
 		return nil, false, fmt.Errorf("embedding API returned %d vectors for %d inputs", len(parsed.Data), want)

@@ -3,6 +3,7 @@ package embed
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -237,5 +238,47 @@ func TestOpenAIHonorsCancellation(t *testing.T) {
 	o, _ := NewOpenAI(OpenAIConfig{BaseURL: "http://embed.test", HTTPClient: client})
 	if _, err := o.Embed(ctx, []string{"x"}); err != context.Canceled {
 		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+}
+
+// Embedding errors reach API and MCP callers, so they name the embedder
+// without its credentials: no password or query string from the URL, and
+// not the API key even when the upstream answer quotes it.
+func TestOpenAIErrorsHideCredentials(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rt   roundTripper
+	}{
+		{"upstream answer", func(*http.Request) (*http.Response, error) {
+			return response(401, `{"error":{"message":"Incorrect API key provided: sk-embedder-secret"}}`), nil
+		}},
+		{"unreachable", func(*http.Request) (*http.Response, error) {
+			return nil, fmt.Errorf("dial tcp: connection refused")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o, err := NewOpenAI(OpenAIConfig{
+				BaseURL:     "http://user:urlpassword@embed.test/v1?api-key=querysecret",
+				APIKey:      "sk-embedder-secret",
+				HTTPClient:  &http.Client{Transport: tc.rt},
+				MaxAttempts: 1,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = o.Embed(context.Background(), []string{"x"})
+			if err == nil {
+				t.Fatal("no error")
+			}
+			msg := err.Error()
+			for _, secret := range []string{"urlpassword", "querysecret", "sk-embedder-secret"} {
+				if strings.Contains(msg, secret) {
+					t.Errorf("error shows %q: %s", secret, msg)
+				}
+			}
+			if !strings.Contains(msg, "embed.test") {
+				t.Errorf("error does not name the embedder: %s", msg)
+			}
+		})
 	}
 }
