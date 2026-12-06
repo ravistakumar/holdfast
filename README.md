@@ -5,6 +5,8 @@ state engine for AI agents: what an agent learns, where it left off and what
 it did, kept durably and served over HTTP, MCP and a CLI. One Go binary, no
 dependencies, one directory on disk.
 
+<p align="center"><img src="docs/demo.gif" alt="Holdfast in 30 seconds" width="800"></p>
+
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![CI](https://github.com/ravistakumar/holdfast/actions/workflows/ci.yml/badge.svg)](https://github.com/ravistakumar/holdfast/actions/workflows/ci.yml)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)
