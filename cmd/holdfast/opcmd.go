@@ -407,8 +407,10 @@ Where the call goes:
   --json <object>   all the arguments as one JSON object ("-" reads it from
                     standard input); flags override its fields
 
-The result is printed as JSON. On failure the exit status is 1 and the error
-is printed as {"error": {"code", "message"}} on standard error.
+The result is printed as JSON. If the operation fails, the exit status is 1
+and the error is printed as {"error": {"code", "message"}} on standard error;
+if the command line itself is wrong (an unknown flag, a missing value), the
+exit status is 2.
 `, defaultURL)
 }
 

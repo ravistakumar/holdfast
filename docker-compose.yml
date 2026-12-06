@@ -41,7 +41,15 @@ services:
       # Vector search: auto reads only nearby clusters in large namespaces;
       # exact always scans every vector.
       HOLDFAST_VECTOR_INDEX: ${HOLDFAST_VECTOR_INDEX:-auto}
+      # When writes are forced to disk: always (the default: a write is
+      # acknowledged once it is on disk), interval or never.
+      HOLDFAST_FSYNC: ${HOLDFAST_FSYNC:-always}
+      # Namespace used by requests that name none.
+      HOLDFAST_NAMESPACE: ${HOLDFAST_NAMESPACE:-default}
+      # Records between snapshots of a namespace; "off" to disable.
+      HOLDFAST_SNAPSHOT_EVERY: ${HOLDFAST_SNAPSHOT_EVERY:-10000}
       HOLDFAST_LOG_LEVEL: ${HOLDFAST_LOG_LEVEL:-info}
+      HOLDFAST_LOG_FORMAT: ${HOLDFAST_LOG_FORMAT:-text}
     volumes:
       - holdfast-data:/data
     extra_hosts:

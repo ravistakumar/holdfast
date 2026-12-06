@@ -96,7 +96,8 @@ claude mcp add --transport http holdfast http://localhost:4653/mcp
 
 Add `?namespace=my-project` to the URL to give each project its own memory,
 and `&tools=all` for more than the twelve core tools (up to the server's
-`HOLDFAST_MCP_TOOLS`).
+`HOLDFAST_MCP_TOOLS`). With `holdfast mcp`, the same choice is the `--tools`
+flag.
 
 A client that launches a command uses `holdfast mcp`, either relaying to a
 server or owning a data directory itself:

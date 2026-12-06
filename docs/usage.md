@@ -2,8 +2,8 @@
 
 # Using Holdfast: every operation, with real answers
 
-This page walks through all 25 operations in the order an agent would meet
-them. Every request below was actually run, in this order, against a fresh
+This page walks through all 25 operations, grouped by kind of data, with
+`context_get`, which combines them, after the parts it draws on. Every request below was actually run, in this order, against a fresh
 data directory, and every answer is pasted exactly as Holdfast returned it.
 IDs, timestamps and scores will differ when you run them.
 
@@ -34,17 +34,17 @@ curl -s localhost:4653/v1/memory_add -d '{"content": "Ada prefers TypeScript for
 ```json
 {
   "memory": {
-    "id": "mem_01m94z8qxa16p23kpjd1d93z29",
+    "id": "mem_01m94zwsekkeqwrzns67dr8c4k",
     "content": "Ada prefers TypeScript for front ends and Go for new services",
     "kind": "preference",
     "metadata": {
       "project": "atlas"
     },
     "entities": [
-      "ent_01m94z8qxa16p23kpjd1d93z2a"
+      "ent_01m94zwsekkeqwrzns67dr8c4m"
     ],
-    "created_at": "2026-12-06T06:04:41.770161Z",
-    "updated_at": "2026-12-06T06:04:41.770161Z",
+    "created_at": "2026-12-06T06:15:38.707335Z",
+    "updated_at": "2026-12-06T06:15:38.707335Z",
     "seq": 3
   }
 }
@@ -57,15 +57,15 @@ curl -s localhost:4653/v1/memory_add -d '{"content": "The staging database is pg
 ```json
 {
   "memory": {
-    "id": "mem_01m94z8qy3ff1bbb7jjcxshc3h",
+    "id": "mem_01m94zwsfb9s290sk08avvd19n",
     "content": "The staging database is pg-stage-2 and is reset every Sunday night",
     "kind": "fact",
     "metadata": {
       "priority": 2,
       "project": "atlas"
     },
-    "created_at": "2026-12-06T06:04:41.795832Z",
-    "updated_at": "2026-12-06T06:04:41.795832Z",
+    "created_at": "2026-12-06T06:15:38.73187Z",
+    "updated_at": "2026-12-06T06:15:38.73187Z",
     "seq": 4
   }
 }
@@ -86,17 +86,17 @@ curl -s localhost:4653/v1/memory_search -d '{"query": "which language for a new 
 {
   "memories": [
     {
-      "id": "mem_01m94z8qxa16p23kpjd1d93z29",
+      "id": "mem_01m94zwsekkeqwrzns67dr8c4k",
       "content": "Ada prefers TypeScript for front ends and Go for new services",
       "kind": "preference",
       "metadata": {
         "project": "atlas"
       },
       "entities": [
-        "ent_01m94z8qxa16p23kpjd1d93z2a"
+        "ent_01m94zwsekkeqwrzns67dr8c4m"
       ],
-      "created_at": "2026-12-06T06:04:41.770161Z",
-      "updated_at": "2026-12-06T06:04:41.770161Z",
+      "created_at": "2026-12-06T06:15:38.707335Z",
+      "updated_at": "2026-12-06T06:15:38.707335Z",
       "seq": 3,
       "score": 1,
       "vector_score": 0.39079153537750244,
@@ -117,15 +117,15 @@ curl -s localhost:4653/v1/memory_search -d '{"query": "database", "filter": {"pr
 {
   "memories": [
     {
-      "id": "mem_01m94z8qy3ff1bbb7jjcxshc3h",
+      "id": "mem_01m94zwsfb9s290sk08avvd19n",
       "content": "The staging database is pg-stage-2 and is reset every Sunday night",
       "kind": "fact",
       "metadata": {
         "priority": 2,
         "project": "atlas"
       },
-      "created_at": "2026-12-06T06:04:41.795832Z",
-      "updated_at": "2026-12-06T06:04:41.795832Z",
+      "created_at": "2026-12-06T06:15:38.73187Z",
+      "updated_at": "2026-12-06T06:15:38.73187Z",
       "seq": 4,
       "score": 1,
       "vector_score": 0.37677255272865295,
@@ -139,23 +139,23 @@ curl -s localhost:4653/v1/memory_search -d '{"query": "database", "filter": {"pr
 ### memory_get
 
 ```bash
-curl -s localhost:4653/v1/memory_get -d '{"id": "mem_01m94z8qxa16p23kpjd1d93z29"}'
+curl -s localhost:4653/v1/memory_get -d '{"id": "mem_01m94zwsekkeqwrzns67dr8c4k"}'
 ```
 
 ```json
 {
   "memory": {
-    "id": "mem_01m94z8qxa16p23kpjd1d93z29",
+    "id": "mem_01m94zwsekkeqwrzns67dr8c4k",
     "content": "Ada prefers TypeScript for front ends and Go for new services",
     "kind": "preference",
     "metadata": {
       "project": "atlas"
     },
     "entities": [
-      "ent_01m94z8qxa16p23kpjd1d93z2a"
+      "ent_01m94zwsekkeqwrzns67dr8c4m"
     ],
-    "created_at": "2026-12-06T06:04:41.770161Z",
-    "updated_at": "2026-12-06T06:04:41.770161Z",
+    "created_at": "2026-12-06T06:15:38.707335Z",
+    "updated_at": "2026-12-06T06:15:38.707335Z",
     "seq": 3
   }
 }
@@ -166,23 +166,23 @@ curl -s localhost:4653/v1/memory_get -d '{"id": "mem_01m94z8qxa16p23kpjd1d93z29"
 Correct a memory instead of adding a contradicting one. The ID stays; the old text stays readable with `as_of`.
 
 ```bash
-curl -s localhost:4653/v1/memory_update -d '{"id": "mem_01m94z8qxa16p23kpjd1d93z29", "content": "Ada prefers Go for new services and TypeScript only for front ends"}'
+curl -s localhost:4653/v1/memory_update -d '{"id": "mem_01m94zwsekkeqwrzns67dr8c4k", "content": "Ada prefers Go for new services and TypeScript only for front ends"}'
 ```
 
 ```json
 {
   "memory": {
-    "id": "mem_01m94z8qxa16p23kpjd1d93z29",
+    "id": "mem_01m94zwsekkeqwrzns67dr8c4k",
     "content": "Ada prefers Go for new services and TypeScript only for front ends",
     "kind": "preference",
     "metadata": {
       "project": "atlas"
     },
     "entities": [
-      "ent_01m94z8qxa16p23kpjd1d93z2a"
+      "ent_01m94zwsekkeqwrzns67dr8c4m"
     ],
-    "created_at": "2026-12-06T06:04:41.770161Z",
-    "updated_at": "2026-12-06T06:04:41.849003Z",
+    "created_at": "2026-12-06T06:15:38.707335Z",
+    "updated_at": "2026-12-06T06:15:38.788899Z",
     "seq": 5
   }
 }
@@ -210,8 +210,8 @@ curl -s localhost:4653/v1/state_put -d '{"collection": "tasks", "key": "migratio
       "step": 1
     },
     "version": 1,
-    "created_at": "2026-12-06T06:04:41.877678Z",
-    "updated_at": "2026-12-06T06:04:41.877678Z",
+    "created_at": "2026-12-06T06:15:38.816021Z",
+    "updated_at": "2026-12-06T06:15:38.816021Z",
     "seq": 6
   }
 }
@@ -233,8 +233,8 @@ curl -s localhost:4653/v1/state_put -d '{"collection": "tasks", "key": "migratio
       "step": 2
     },
     "version": 2,
-    "created_at": "2026-12-06T06:04:41.877678Z",
-    "updated_at": "2026-12-06T06:04:41.90773Z",
+    "created_at": "2026-12-06T06:15:38.816021Z",
+    "updated_at": "2026-12-06T06:15:38.845601Z",
     "seq": 7
   }
 }
@@ -274,8 +274,8 @@ curl -s localhost:4653/v1/state_get -d '{"collection": "tasks", "key": "migratio
       "step": 2
     },
     "version": 2,
-    "created_at": "2026-12-06T06:04:41.877678Z",
-    "updated_at": "2026-12-06T06:04:41.90773Z",
+    "created_at": "2026-12-06T06:15:38.816021Z",
+    "updated_at": "2026-12-06T06:15:38.845601Z",
     "seq": 7
   }
 }
@@ -298,8 +298,8 @@ curl -s localhost:4653/v1/state_put -d '{"collection": "tasks", "key": "release-
       "status": "todo"
     },
     "version": 1,
-    "created_at": "2026-12-06T06:04:41.960738Z",
-    "updated_at": "2026-12-06T06:04:41.960738Z",
+    "created_at": "2026-12-06T06:15:38.917114Z",
+    "updated_at": "2026-12-06T06:15:38.917114Z",
     "seq": 8
   }
 }
@@ -320,8 +320,8 @@ curl -s localhost:4653/v1/state_list -d '{"collection": "tasks"}'
         "step": 2
       },
       "version": 2,
-      "created_at": "2026-12-06T06:04:41.877678Z",
-      "updated_at": "2026-12-06T06:04:41.90773Z",
+      "created_at": "2026-12-06T06:15:38.816021Z",
+      "updated_at": "2026-12-06T06:15:38.845601Z",
       "seq": 7
     },
     {
@@ -331,8 +331,8 @@ curl -s localhost:4653/v1/state_list -d '{"collection": "tasks"}'
         "status": "todo"
       },
       "version": 1,
-      "created_at": "2026-12-06T06:04:41.960738Z",
-      "updated_at": "2026-12-06T06:04:41.960738Z",
+      "created_at": "2026-12-06T06:15:38.917114Z",
+      "updated_at": "2026-12-06T06:15:38.917114Z",
       "seq": 8
     }
   ]
@@ -358,8 +358,8 @@ curl -s localhost:4653/v1/state_history -d '{"collection": "tasks", "key": "migr
         "step": 2
       },
       "version": 2,
-      "created_at": "2026-12-06T06:04:41.877678Z",
-      "updated_at": "2026-12-06T06:04:41.90773Z",
+      "created_at": "2026-12-06T06:15:38.816021Z",
+      "updated_at": "2026-12-06T06:15:38.845601Z",
       "seq": 7
     },
     {
@@ -370,8 +370,8 @@ curl -s localhost:4653/v1/state_history -d '{"collection": "tasks", "key": "migr
         "step": 1
       },
       "version": 1,
-      "created_at": "2026-12-06T06:04:41.877678Z",
-      "updated_at": "2026-12-06T06:04:41.877678Z",
+      "created_at": "2026-12-06T06:15:38.816021Z",
+      "updated_at": "2026-12-06T06:15:38.816021Z",
       "seq": 6
     }
   ]
@@ -403,7 +403,7 @@ curl -s localhost:4653/v1/event_append -d '{"type": "tool_call", "session": "run
 ```json
 {
   "event": {
-    "id": "evt_01m94z8r5t7t032n1b3frjb83x",
+    "id": "evt_01m94zwsqh02zx5n0fbrnek7my",
     "type": "tool_call",
     "session": "run-1",
     "tool": "web_search",
@@ -412,7 +412,7 @@ curl -s localhost:4653/v1/event_append -d '{"type": "tool_call", "session": "run
     "payload": {
       "query": "go vs rust for services"
     },
-    "ts": "2026-12-06T06:04:42.042018Z",
+    "ts": "2026-12-06T06:15:38.993318Z",
     "seq": 10
   }
 }
@@ -430,7 +430,7 @@ curl -s localhost:4653/v1/event_list -d '{"session": "run-1"}'
 {
   "events": [
     {
-      "id": "evt_01m94z8r5t7t032n1b3frjb83x",
+      "id": "evt_01m94zwsqh02zx5n0fbrnek7my",
       "type": "tool_call",
       "session": "run-1",
       "tool": "web_search",
@@ -439,7 +439,7 @@ curl -s localhost:4653/v1/event_list -d '{"session": "run-1"}'
       "payload": {
         "query": "go vs rust for services"
       },
-      "ts": "2026-12-06T06:04:42.042018Z",
+      "ts": "2026-12-06T06:15:38.993318Z",
       "seq": 10
     }
   ]
@@ -449,13 +449,13 @@ curl -s localhost:4653/v1/event_list -d '{"session": "run-1"}'
 ### event_get
 
 ```bash
-curl -s localhost:4653/v1/event_get -d '{"id": "evt_01m94z8r5t7t032n1b3frjb83x"}'
+curl -s localhost:4653/v1/event_get -d '{"id": "evt_01m94zwsqh02zx5n0fbrnek7my"}'
 ```
 
 ```json
 {
   "event": {
-    "id": "evt_01m94z8r5t7t032n1b3frjb83x",
+    "id": "evt_01m94zwsqh02zx5n0fbrnek7my",
     "type": "tool_call",
     "session": "run-1",
     "tool": "web_search",
@@ -464,7 +464,7 @@ curl -s localhost:4653/v1/event_get -d '{"id": "evt_01m94z8r5t7t032n1b3frjb83x"}
     "payload": {
       "query": "go vs rust for services"
     },
-    "ts": "2026-12-06T06:04:42.042018Z",
+    "ts": "2026-12-06T06:15:38.993318Z",
     "seq": 10
   }
 }
@@ -472,7 +472,10 @@ curl -s localhost:4653/v1/event_get -d '{"id": "evt_01m94z8r5t7t032n1b3frjb83x"}
 
 ## Entities
 
-One canonical record per real-world person, project or thing, so that "Ada" and "Ada L." are not two people.
+One canonical record per real-world person, project or thing. Names and
+aliases match ignoring case and punctuation; a different spelling is a new
+entity until you add it as an alias or merge it, and Holdfast flags likely
+duplicates as `candidates` so you can.
 
 ### entity_resolve
 
@@ -485,22 +488,22 @@ curl -s localhost:4653/v1/entity_resolve -d '{"type": "person", "name": "Ada Lov
 ```json
 {
   "entity": {
-    "id": "ent_01m94z8r7ampw806fcqeypa7dk",
+    "id": "ent_01m94zwss4ncr0w9yz5yc7r596",
     "type": "person",
     "name": "Ada Lovelace",
-    "created_at": "2026-12-06T06:04:42.09002Z",
-    "updated_at": "2026-12-06T06:04:42.09002Z",
+    "created_at": "2026-12-06T06:15:39.044845Z",
+    "updated_at": "2026-12-06T06:15:39.044845Z",
     "seq": 11
   },
   "created": true,
   "candidates": [
     {
       "entity": {
-        "id": "ent_01m94z8qxa16p23kpjd1d93z2a",
+        "id": "ent_01m94zwsekkeqwrzns67dr8c4m",
         "type": "person",
         "name": "Ada",
-        "created_at": "2026-12-06T06:04:41.770161Z",
-        "updated_at": "2026-12-06T06:04:41.770161Z",
+        "created_at": "2026-12-06T06:15:38.707335Z",
+        "updated_at": "2026-12-06T06:15:38.707335Z",
         "seq": 2
       },
       "score": 0.4
@@ -518,11 +521,11 @@ curl -s localhost:4653/v1/entity_get -d '{"type": "person", "name": "Ada"}'
 ```json
 {
   "entity": {
-    "id": "ent_01m94z8qxa16p23kpjd1d93z2a",
+    "id": "ent_01m94zwsekkeqwrzns67dr8c4m",
     "type": "person",
     "name": "Ada",
-    "created_at": "2026-12-06T06:04:41.770161Z",
-    "updated_at": "2026-12-06T06:04:41.770161Z",
+    "created_at": "2026-12-06T06:15:38.707335Z",
+    "updated_at": "2026-12-06T06:15:38.707335Z",
     "seq": 2
   }
 }
@@ -531,13 +534,13 @@ curl -s localhost:4653/v1/entity_get -d '{"type": "person", "name": "Ada"}'
 ### entity_update
 
 ```bash
-curl -s localhost:4653/v1/entity_update -d '{"id": "ent_01m94z8qxa16p23kpjd1d93z2a", "add_aliases": ["Ada L."], "attributes": {"team": "platform"}}'
+curl -s localhost:4653/v1/entity_update -d '{"id": "ent_01m94zwsekkeqwrzns67dr8c4m", "add_aliases": ["Ada L."], "attributes": {"team": "platform"}}'
 ```
 
 ```json
 {
   "entity": {
-    "id": "ent_01m94z8qxa16p23kpjd1d93z2a",
+    "id": "ent_01m94zwsekkeqwrzns67dr8c4m",
     "type": "person",
     "name": "Ada",
     "aliases": [
@@ -546,8 +549,8 @@ curl -s localhost:4653/v1/entity_update -d '{"id": "ent_01m94z8qxa16p23kpjd1d93z
     "attributes": {
       "team": "platform"
     },
-    "created_at": "2026-12-06T06:04:41.770161Z",
-    "updated_at": "2026-12-06T06:04:42.126697Z",
+    "created_at": "2026-12-06T06:15:38.707335Z",
+    "updated_at": "2026-12-06T06:15:39.092651Z",
     "seq": 12
   }
 }
@@ -558,13 +561,13 @@ curl -s localhost:4653/v1/entity_update -d '{"id": "ent_01m94z8qxa16p23kpjd1d93z
 Fold a duplicate into the canonical entity; everything that pointed at it now points at the survivor.
 
 ```bash
-curl -s localhost:4653/v1/entity_merge -d '{"from": "ent_01m94z8r7ampw806fcqeypa7dk", "into": "ent_01m94z8qxa16p23kpjd1d93z2a"}'
+curl -s localhost:4653/v1/entity_merge -d '{"from": "ent_01m94zwss4ncr0w9yz5yc7r596", "into": "ent_01m94zwsekkeqwrzns67dr8c4m"}'
 ```
 
 ```json
 {
   "entity": {
-    "id": "ent_01m94z8qxa16p23kpjd1d93z2a",
+    "id": "ent_01m94zwsekkeqwrzns67dr8c4m",
     "type": "person",
     "name": "Ada",
     "aliases": [
@@ -575,13 +578,13 @@ curl -s localhost:4653/v1/entity_merge -d '{"from": "ent_01m94z8r7ampw806fcqeypa
       "team": "platform"
     },
     "merged_from": [
-      "ent_01m94z8r7ampw806fcqeypa7dk"
+      "ent_01m94zwss4ncr0w9yz5yc7r596"
     ],
-    "created_at": "2026-12-06T06:04:41.770161Z",
-    "updated_at": "2026-12-06T06:04:42.15007Z",
+    "created_at": "2026-12-06T06:15:38.707335Z",
+    "updated_at": "2026-12-06T06:15:39.11194Z",
     "seq": 13
   },
-  "merged": "ent_01m94z8r7ampw806fcqeypa7dk",
+  "merged": "ent_01m94zwss4ncr0w9yz5yc7r596",
   "memories": 0,
   "events": 0
 }
@@ -597,7 +600,7 @@ curl -s localhost:4653/v1/entity_list -d '{}'
 {
   "entities": [
     {
-      "id": "ent_01m94z8qxa16p23kpjd1d93z2a",
+      "id": "ent_01m94zwsekkeqwrzns67dr8c4m",
       "type": "person",
       "name": "Ada",
       "aliases": [
@@ -608,10 +611,10 @@ curl -s localhost:4653/v1/entity_list -d '{}'
         "team": "platform"
       },
       "merged_from": [
-        "ent_01m94z8r7ampw806fcqeypa7dk"
+        "ent_01m94zwss4ncr0w9yz5yc7r596"
       ],
-      "created_at": "2026-12-06T06:04:41.770161Z",
-      "updated_at": "2026-12-06T06:04:42.15007Z",
+      "created_at": "2026-12-06T06:15:38.707335Z",
+      "updated_at": "2026-12-06T06:15:39.11194Z",
       "seq": 13
     }
   ]
@@ -632,32 +635,32 @@ curl -s localhost:4653/v1/context_get -d '{"query": "which language for the new 
 {
   "memories": [
     {
-      "id": "mem_01m94z8qxa16p23kpjd1d93z29",
+      "id": "mem_01m94zwsekkeqwrzns67dr8c4k",
       "content": "Ada prefers Go for new services and TypeScript only for front ends",
       "kind": "preference",
       "metadata": {
         "project": "atlas"
       },
       "entities": [
-        "ent_01m94z8qxa16p23kpjd1d93z2a"
+        "ent_01m94zwsekkeqwrzns67dr8c4m"
       ],
-      "created_at": "2026-12-06T06:04:41.770161Z",
-      "updated_at": "2026-12-06T06:04:41.849003Z",
+      "created_at": "2026-12-06T06:15:38.707335Z",
+      "updated_at": "2026-12-06T06:15:38.788899Z",
       "seq": 5,
       "score": 1,
       "vector_score": 0.40428534150123596,
       "text_score": 1.6685997697148083
     },
     {
-      "id": "mem_01m94z8qy3ff1bbb7jjcxshc3h",
+      "id": "mem_01m94zwsfb9s290sk08avvd19n",
       "content": "The staging database is pg-stage-2 and is reset every Sunday night",
       "kind": "fact",
       "metadata": {
         "priority": 2,
         "project": "atlas"
       },
-      "created_at": "2026-12-06T06:04:41.795832Z",
-      "updated_at": "2026-12-06T06:04:41.795832Z",
+      "created_at": "2026-12-06T06:15:38.73187Z",
+      "updated_at": "2026-12-06T06:15:38.73187Z",
       "seq": 4,
       "score": 0.9838709677419354,
       "vector_score": 0.008719641715288162,
@@ -666,7 +669,7 @@ curl -s localhost:4653/v1/context_get -d '{"query": "which language for the new 
   ],
   "events": [
     {
-      "id": "evt_01m94z8r5t7t032n1b3frjb83x",
+      "id": "evt_01m94zwsqh02zx5n0fbrnek7my",
       "type": "tool_call",
       "session": "run-1",
       "tool": "web_search",
@@ -675,7 +678,7 @@ curl -s localhost:4653/v1/context_get -d '{"query": "which language for the new 
       "payload": {
         "query": "go vs rust for services"
       },
-      "ts": "2026-12-06T06:04:42.042018Z",
+      "ts": "2026-12-06T06:15:38.993318Z",
       "seq": 10
     }
   ],
@@ -688,14 +691,14 @@ curl -s localhost:4653/v1/context_get -d '{"query": "which language for the new 
         "step": 2
       },
       "version": 2,
-      "created_at": "2026-12-06T06:04:41.877678Z",
-      "updated_at": "2026-12-06T06:04:41.90773Z",
+      "created_at": "2026-12-06T06:15:38.816021Z",
+      "updated_at": "2026-12-06T06:15:38.845601Z",
       "seq": 7
     }
   ],
   "entities": [
     {
-      "id": "ent_01m94z8qxa16p23kpjd1d93z2a",
+      "id": "ent_01m94zwsekkeqwrzns67dr8c4m",
       "type": "person",
       "name": "Ada",
       "aliases": [
@@ -706,10 +709,10 @@ curl -s localhost:4653/v1/context_get -d '{"query": "which language for the new 
         "team": "platform"
       },
       "merged_from": [
-        "ent_01m94z8r7ampw806fcqeypa7dk"
+        "ent_01m94zwss4ncr0w9yz5yc7r596"
       ],
-      "created_at": "2026-12-06T06:04:41.770161Z",
-      "updated_at": "2026-12-06T06:04:42.15007Z",
+      "created_at": "2026-12-06T06:15:38.707335Z",
+      "updated_at": "2026-12-06T06:15:39.11194Z",
       "seq": 13
     }
   ],
@@ -724,23 +727,23 @@ Every read accepts `as_of` (a time) or `as_of_seq` (a log sequence number).
 Here is the first memory as it was before `memory_update` changed it:
 
 ```bash
-curl -s localhost:4653/v1/memory_get -d '{"id": "mem_01m94z8qxa16p23kpjd1d93z29", "as_of_seq": 3}'
+curl -s localhost:4653/v1/memory_get -d '{"id": "mem_01m94zwsekkeqwrzns67dr8c4k", "as_of_seq": 3}'
 ```
 
 ```json
 {
   "memory": {
-    "id": "mem_01m94z8qxa16p23kpjd1d93z29",
+    "id": "mem_01m94zwsekkeqwrzns67dr8c4k",
     "content": "Ada prefers TypeScript for front ends and Go for new services",
     "kind": "preference",
     "metadata": {
       "project": "atlas"
     },
     "entities": [
-      "ent_01m94z8qxa16p23kpjd1d93z2a"
+      "ent_01m94zwsekkeqwrzns67dr8c4m"
     ],
-    "created_at": "2026-12-06T06:04:41.770161Z",
-    "updated_at": "2026-12-06T06:04:41.770161Z",
+    "created_at": "2026-12-06T06:15:38.707335Z",
+    "updated_at": "2026-12-06T06:15:38.707335Z",
     "seq": 3
   }
 }
@@ -753,7 +756,7 @@ A delete is a new record in the log: the item disappears from reads now, and sta
 ### memory_delete
 
 ```bash
-curl -s localhost:4653/v1/memory_delete -d '{"id": "mem_01m94z8qy3ff1bbb7jjcxshc3h"}'
+curl -s localhost:4653/v1/memory_delete -d '{"id": "mem_01m94zwsfb9s290sk08avvd19n"}'
 ```
 
 ```json
@@ -777,7 +780,7 @@ curl -s localhost:4653/v1/log_read -d '{"limit": 2}'
   "records": [
     {
       "seq": 1,
-      "ts": "2026-12-06T06:04:41.770161Z",
+      "ts": "2026-12-06T06:15:38.707335Z",
       "op": "namespace.meta",
       "data": {
         "embedder": "hash-v1:256",
@@ -786,14 +789,14 @@ curl -s localhost:4653/v1/log_read -d '{"limit": 2}'
     },
     {
       "seq": 2,
-      "ts": "2026-12-06T06:04:41.770161Z",
+      "ts": "2026-12-06T06:15:38.707335Z",
       "op": "entity.put",
       "data": {
-        "id": "ent_01m94z8qxa16p23kpjd1d93z2a",
+        "id": "ent_01m94zwsekkeqwrzns67dr8c4m",
         "type": "person",
         "name": "Ada",
-        "created_at": "2026-12-06T06:04:41.770161Z",
-        "updated_at": "2026-12-06T06:04:41.770161Z",
+        "created_at": "2026-12-06T06:15:38.707335Z",
+        "updated_at": "2026-12-06T06:15:38.707335Z",
         "seq": 2
       }
     }
@@ -814,10 +817,10 @@ curl -s localhost:4653/v1/memory_add -d '{"namespace": "scratch", "content": "On
 ```json
 {
   "memory": {
-    "id": "mem_01m94z8rcfgg2mhpkccg0vs7q0",
+    "id": "mem_01m94zwsy853fnjcfxf3s2wjg8",
     "content": "Only in the scratch namespace",
-    "created_at": "2026-12-06T06:04:42.255101Z",
-    "updated_at": "2026-12-06T06:04:42.255101Z",
+    "created_at": "2026-12-06T06:15:39.208888Z",
+    "updated_at": "2026-12-06T06:15:39.208888Z",
     "seq": 2
   }
 }
@@ -856,7 +859,7 @@ curl -s localhost:4653/v1/namespace_stats -d '{}'
   "name": "default",
   "exists": true,
   "seq": 14,
-  "updated_at": "2026-12-06T06:04:42.212745Z",
+  "updated_at": "2026-12-06T06:15:39.16246Z",
   "memories": 1,
   "state_docs": 1,
   "collections": {
@@ -866,7 +869,7 @@ curl -s localhost:4653/v1/namespace_stats -d '{}'
   "entities": 1,
   "embedder": "hash-v1:256",
   "dimensions": 256,
-  "log_bytes": 8019,
+  "log_bytes": 8020,
   "snapshot_seq": 14
 }
 ```

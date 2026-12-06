@@ -63,7 +63,7 @@ func parseRetention(s settings) (every int, retainFor time.Duration, retainRecor
 		every = -1
 	default:
 		if every, err = strconv.Atoi(v); err != nil || every <= 0 {
-			return 0, 0, 0, fmt.Errorf("--snapshot-every must be a positive number of records or off, not %q", s.snapshotEvery)
+			return 0, 0, 0, fmt.Errorf("--snapshot-every ($HOLDFAST_SNAPSHOT_EVERY) must be a positive number of records or off, not %q", s.snapshotEvery)
 		}
 	}
 	if v := strings.TrimSpace(s.retainFor); !strings.EqualFold(v, "all") && v != "" {
@@ -76,12 +76,12 @@ func parseRetention(s settings) (every int, retainFor time.Duration, retainRecor
 			retainFor, err = time.ParseDuration(v)
 		}
 		if err != nil || retainFor <= 0 {
-			return 0, 0, 0, fmt.Errorf("--retain-for must be all or a positive duration such as 720h or 30d, not %q", s.retainFor)
+			return 0, 0, 0, fmt.Errorf("--retain-for ($HOLDFAST_RETAIN_FOR) must be all or a positive duration such as 720h or 30d, not %q", s.retainFor)
 		}
 	}
 	if v := strings.TrimSpace(s.retainRecords); !strings.EqualFold(v, "all") && v != "" {
 		if retainRecords, err = strconv.ParseUint(v, 10, 64); err != nil || retainRecords == 0 {
-			return 0, 0, 0, fmt.Errorf("--retain-records must be all or a positive number of records, not %q", s.retainRecords)
+			return 0, 0, 0, fmt.Errorf("--retain-records ($HOLDFAST_RETAIN_RECORDS) must be all or a positive number of records, not %q", s.retainRecords)
 		}
 	}
 	if every < 0 && (retainFor > 0 || retainRecords > 0) {
@@ -98,19 +98,34 @@ func (c *cli) envSettings(dataDir string) settings {
 	return s
 }
 
-// open opens the data directory the settings describe.
+// open opens the data directory the settings describe. A setting that is
+// not valid is reported as invalid_argument: it is the caller's to fix, not
+// a fault in Holdfast.
 func (c *cli) open(s settings, logger *slog.Logger) (*engine.Engine, error) {
+	opts, err := c.engineOptions(s, logger)
+	if err != nil {
+		if engine.CodeOf(err) == "" || engine.CodeOf(err) == engine.CodeInternal {
+			err = engine.Errorf(engine.CodeInvalidArgument, "%v", err)
+		}
+		return nil, err
+	}
+	return engine.Open(opts)
+}
+
+// engineOptions checks the settings and turns them into engine options.
+func (c *cli) engineOptions(s settings, logger *slog.Logger) (engine.Options, error) {
+	var none engine.Options
 	if s.dataDir == "" {
-		return nil, errors.New("no data directory: pass --data or set HOLDFAST_DATA_DIR")
+		return none, errors.New("no data directory: pass --data or set HOLDFAST_DATA_DIR")
 	}
 	if s.namespace != "" {
 		if err := engine.ValidateNamespace(s.namespace); err != nil {
-			return nil, err
+			return none, err
 		}
 	}
 	sync, err := engine.ParseSyncPolicy(s.fsync)
 	if err != nil {
-		return nil, err
+		return none, fmt.Errorf("--fsync ($HOLDFAST_FSYNC): %v", err)
 	}
 	cfg := s.embedder
 	// The embedder's API key is a secret, so it is read from the environment
@@ -118,12 +133,12 @@ func (c *cli) open(s settings, logger *slog.Logger) (*engine.Engine, error) {
 	cfg.APIKey = c.env("HOLDFAST_EMBEDDER_API_KEY")
 	if s.dims != "" {
 		if cfg.Dims, err = strconv.Atoi(s.dims); err != nil || cfg.Dims <= 0 {
-			return nil, fmt.Errorf("the embedding vector size must be a positive integer, not %q", s.dims)
+			return none, fmt.Errorf("--embedder-dims ($HOLDFAST_EMBEDDER_DIMS) must be a positive integer, not %q", s.dims)
 		}
 	}
 	every, retainFor, retainRecords, err := parseRetention(s)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	var exact bool
 	switch strings.ToLower(strings.TrimSpace(s.vectorIndex)) {
@@ -131,17 +146,17 @@ func (c *cli) open(s settings, logger *slog.Logger) (*engine.Engine, error) {
 	case "exact":
 		exact = true
 	default:
-		return nil, fmt.Errorf("--vector-index must be auto or exact, not %q", s.vectorIndex)
+		return none, fmt.Errorf("--vector-index ($HOLDFAST_VECTOR_INDEX) must be auto or exact, not %q", s.vectorIndex)
 	}
 	embedder, err := embed.New(cfg)
 	if err != nil {
-		return nil, err
+		return none, fmt.Errorf("--embedder ($HOLDFAST_EMBEDDER): %v", err)
 	}
-	return engine.Open(engine.Options{
+	return engine.Options{
 		Dir: s.dataDir, Embedder: embedder, Sync: sync, Logger: logger,
 		SnapshotEvery: every, RetainFor: retainFor, RetainRecords: retainRecords,
 		ExactVectorSearch: exact,
-	})
+	}, nil
 }
 
 // logger builds the process logger. Logs go to stderr: stdout belongs to

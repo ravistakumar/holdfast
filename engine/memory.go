@@ -600,6 +600,11 @@ func (r *Reader) prepareSearch(ctx context.Context, q MemoryQuery) (*memSearch, 
 		unavailable = "no query was given"
 	case e.opts.Embedder == nil:
 		unavailable = "no embedder is configured on this server"
+		if dims > 0 {
+			// The namespace was embedded once, so the caller may well expect
+			// search by meaning: say why it is not happening.
+			s.notice = "Vector search is off: " + unavailable + ", although this namespace has vectors. Results are keyword matches only."
+		}
 	case dims == 0:
 		unavailable = "this namespace has no vectors yet"
 	case bound != e.embedderID():

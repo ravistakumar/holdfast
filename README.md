@@ -12,8 +12,8 @@ dependencies, one directory on disk.
 **The problem.** An agent that runs for hours, or comes back next week, loses
 everything when its process ends. Keeping it means stitching together a
 vector database for recall, a document store for state, an event table for
-history, an audit log, and glue code so that "Ada" and "Ada L." stay one
-person, and then hoping they agree after a crash.
+history, an audit log, and glue code to keep track of who "Ada" is, and then
+hoping they all agree after a crash.
 
 **What is different.**
 
@@ -21,12 +21,13 @@ person, and then hoping they agree after a crash.
   checksummed log; everything else is derived from it. A write is
   acknowledged only once it is on disk, and every acknowledged write survives
   `kill -9` (the demo below does exactly that).
-- **One API for the whole loop.** Memories with hybrid search, versioned
-  state with compare-and-swap, an event timeline, entities, and time travel
-  (`as_of` on every read), as 25 operations that are the same over HTTP, MCP
-  and the CLI.
+- **One API for the whole loop.** Memories found by keywords and by
+  similarity, versioned state that refuses a stale write, an event timeline,
+  entities, and time travel (`as_of` on every read), as 25 operations that are
+  the same over HTTP, MCP and the CLI.
 - **Nothing to operate.** No database to run, no model or API key needed to
-  start, and `cp -R` is a backup.
+  start (the built-in embedder matches words; plug in any OpenAI-compatible
+  embeddings API for search by meaning), and `cp -R` is a backup.
 
 ## See it in ten seconds
 
@@ -37,7 +38,9 @@ make demo        # needs Go 1.24+; no network, no Docker
 
 The demo starts an agent session in its own process, lets it learn a few
 things and save its plan, kills it with SIGKILL in the middle of a burst of
-writes, then opens the same data in a new session. This is a real run:
+writes, then opens the same data in a new session. This is a real run (yours
+may also report a write that was made but not yet acknowledged when the kill
+came; it is kept):
 
 ```
 Holdfast demo: an agent is killed mid-task, and the next session resumes it.
@@ -75,7 +78,7 @@ it on every `make check`.
 | Recall by meaning | **Memories**: text with hybrid vector + keyword search, metadata filters and time ranges |
 | Current state | **State documents**: versioned JSON by key, with compare-and-swap and merge |
 | What happened, in order | **Events**: an append-only timeline of messages, tool calls and actions |
-| One identity per real-world thing | **Entities**: canonical people, projects and things, with aliases and merging |
+| One identity per real-world thing | **Entities**: canonical people, projects and things, matched by name or alias; lookalike names are flagged for you to merge |
 | "What did it know on Tuesday?" | **Time travel**: every read accepts `as_of` |
 | An audit trail and change feed | **The log**: every change, in order, with its author |
 | A way in for agents | **MCP**: every operation is a tool, at `/mcp` or over stdio |
@@ -98,8 +101,9 @@ make run
 ```
 
 Holdfast is now at `http://localhost:4653`, with its data in a Docker volume
-or in `./holdfast-data`. (CI runs the Docker Compose path and this quick start
-against it on every push.)
+or in `./holdfast-data`. (On every push, CI starts the Docker Compose setup
+and runs `examples/quickstart.sh` and the example programs against it; `make
+e2e` runs the commands below, as printed, against the binary.)
 
 Remember something, then find it again:
 
@@ -166,6 +170,10 @@ instead, build the binary (`make build`) and use `holdfast mcp`:
 }
 ```
 
+With no server at all, `"args": ["mcp", "--data", "/path/to/holdfast-data"]`
+has the agent's own `holdfast` process own the data directory instead (one
+process at a time).
+
 The agent is offered twelve tools (`context_get`, `memory_add`,
 `memory_search`, `state_put`, `event_append`, ...) and is told how to use them:
 load context when a task starts, store what is worth keeping, correct instead
@@ -179,16 +187,21 @@ More in [`docs/agent-guide.md`](docs/agent-guide.md) and
 Out of the box Holdfast embeds text with a built-in hashing embedder, so that
 search works with no model, no API key and no network. It matches on shared
 words and word fragments, not on meaning. For semantic recall, point Holdfast
-at any OpenAI-compatible embeddings API (OpenAI, Ollama, vLLM, LM Studio) in a
-`.env` file next to `docker-compose.yml`:
+at any OpenAI-compatible embeddings API (OpenAI, Ollama, vLLM, LM Studio). For
+Ollama with Docker Compose, put this in a `.env` file next to
+`docker-compose.yml`:
 
-```bash
+```dotenv
 HOLDFAST_EMBEDDER=openai
 HOLDFAST_EMBEDDER_URL=http://host.docker.internal:11434/v1
 HOLDFAST_EMBEDDER_MODEL=nomic-embed-text
 ```
 
-[`.env.example`](.env.example) has the details.
+Without Docker, set the same variables in the environment of `make run` or
+`holdfast serve`, with `HOLDFAST_EMBEDDER_URL=http://localhost:11434/v1`. With
+no URL and no model, `openai` means OpenAI itself (`text-embedding-3-small`,
+key in `HOLDFAST_EMBEDDER_API_KEY`). [`.env.example`](.env.example) has the
+details.
 
 ## One API, three ways in
 
@@ -239,6 +252,10 @@ install those); install them from a clone of this repository:
 pip install ./sdk/python                                       # Python 3.9+
 ```
 
+(pip fetches setuptools 61 or newer to build it, so the install needs network
+access unless that is already installed. The client is standard-library
+Python, so `PYTHONPATH=sdk/python` works too, with no install.)
+
 ```python
 from holdfast import Holdfast
 
@@ -250,7 +267,7 @@ print(hf.memory_search(query="what does Ada prefer?").memories[0].content)
 ```typescript
 import { Holdfast } from "holdfast-sdk"; // npm install <clone>/sdk/typescript, after npm run build there
 
-const hf = new Holdfast(); // Node 20+, Deno, Bun, edge runtimes: anything with fetch
+const hf = new Holdfast(); // Node 20+, Deno, Bun, edge runtimes: anything with fetch (the .ts examples need Node 22.18+)
 await hf.memoryAdd({ content: "Ada prefers Go for new services" });
 console.log((await hf.memorySearch({ query: "what does Ada prefer?" })).memories[0]?.content);
 ```
@@ -316,7 +333,7 @@ flag). Everything has a working default.
 | `HOLDFAST_DATA_DIR` | `./holdfast-data` | Where the data lives (`/data` in the Docker image) |
 | `HOLDFAST_API_KEYS` | none | Require a key: `secret`, or `name:secret,name:secret` |
 | `HOLDFAST_EMBEDDER` | `hash` | `hash`, `openai` (any OpenAI-compatible API) or `none` |
-| `HOLDFAST_EMBEDDER_URL` `_MODEL` `_API_KEY` `_DIMS` | | Settings for the `openai` embedder |
+| `HOLDFAST_EMBEDDER_URL` `_MODEL` `_API_KEY` `_DIMS` | `https://api.openai.com/v1` `text-embedding-3-small` none none | Settings for the `openai` embedder. `_DIMS` asks models that support it for shorter vectors (for `hash`, it sets the size, default 256) |
 | `HOLDFAST_FSYNC` | `always` | `always`, `interval` or `never`: durability against speed |
 | `HOLDFAST_NAMESPACE` | `default` | Namespace used by requests that name none |
 | `HOLDFAST_MCP_TOOLS` | `core` | Largest tool set an agent can get over MCP: `core`, `all` or `admin` |
@@ -325,6 +342,12 @@ flag). Everything has a working default.
 | `HOLDFAST_VECTOR_INDEX` | `auto` | `auto`: from 20,000 vectors a namespace's vector search reads only the clusters that can hold the nearest ones (exact where vectors cluster, otherwise about 95% of the true top ten); `exact`: always scan every vector |
 | `HOLDFAST_RETAIN_FOR` `HOLDFAST_RETAIN_RECORDS` | `all` `all` | How much history to keep: a duration (`720h`, `30d`) and/or a record count. Older log files are deleted |
 | `HOLDFAST_LOG_LEVEL` `HOLDFAST_LOG_FORMAT` | `info` `text` | Logging (`json` for structured logs) |
+
+Docker Compose passes all of these through from a `.env` file, except the
+address and data directory, which the image sets; `HOLDFAST_PORT` (default
+`4653`) picks the port published on localhost. Clients (the CLI, the SDKs,
+`holdfast mcp --url`) read `HOLDFAST_URL` (default `http://localhost:4653`)
+and `HOLDFAST_API_KEY`.
 
 **Security.** Without `HOLDFAST_API_KEYS`, anyone who can reach the port can
 read and change everything, which is why the defaults only listen on
@@ -405,8 +428,10 @@ tool you need is Go:
 make check
 ```
 
-`make e2e` goes one step further: it starts the real binary and runs every
-command this README prints, exactly as printed.
+`make e2e` goes one step further: it starts the real binary and runs the
+README's `curl`, Python and TypeScript examples exactly as printed, along with
+the other documentation's commands, the example programs and both SDKs' test
+suites.
 
 Please report security issues privately, as described in [`SECURITY.md`](SECURITY.md).
 Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).

@@ -4,8 +4,13 @@ A typed client for [Holdfast](../../README.md), the durable memory and state
 engine for AI agents. Python 3.9+, standard library only.
 
 ```bash
-pip install ./sdk/python        # from a clone of the repository; not on PyPI yet
+pip install ./sdk/python        # from the root of a clone; not on PyPI yet
 ```
+
+pip fetches setuptools 61 or newer to build the package, so this needs
+network access unless that is already installed. With no install at all,
+`PYTHONPATH=sdk/python` makes `import holdfast` work: the client is
+standard-library Python.
 
 The distribution is called `holdfast-sdk`; the module you import is `holdfast`.
 The `holdfast` package on PyPI is an unrelated project.
@@ -46,7 +51,7 @@ except HoldfastError as error:
   raw JSON, for tools chosen by a model at run time.
 
 `holdfast/_generated.py` is generated from the server's operation registry by
-`make sdk`; do not edit it. The tests run against a live server:
+`make sdk`; do not edit it. The tests run against a live server, from this directory (`sdk/python`):
 
 ```bash
 HOLDFAST_URL=http://localhost:4653 python3 -m unittest discover -s tests -v

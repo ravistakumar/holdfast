@@ -494,7 +494,7 @@ func writeSnapshotFile(dir string, seq uint64, data []byte) (string, error) {
 // it, and must be the very record it was made from.
 func checkAgainstLog(log *wal.Log, h *snapHeader) error {
 	if h.Seq > log.Len() {
-		return badSnapshot("covers records up to %d, but the log ends at %d (records after that were lost in a crash)", h.Seq, log.Len())
+		return badSnapshot("covers records up to %d, but the log ends at %d (the log was cut short, by a crash or by hand)", h.Seq, log.Len())
 	}
 	if h.Seq < log.First() {
 		return badSnapshot("ends at record %d, but the log now starts at record %d", h.Seq, log.First()+1)

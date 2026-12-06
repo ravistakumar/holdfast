@@ -988,6 +988,20 @@ func TestEmbedderChanges(t *testing.T) {
 	wantCode(t, err, CodeFailedPrecondition)
 	// Changes that need no embedding still work.
 	must(ns.UpdateMemory(ctx, MemoryPatch{ID: a.ID, Kind: ptr("incident")}))(t)
+	e.Close()
+
+	// With no embedder at all, a namespace that has vectors also says why it
+	// answers on keywords only.
+	none := opts
+	none.Embedder = nil
+	e = open(t, none)
+	ns = e.Namespace("agent")
+	if res := search(t, ns, MemoryQuery{Query: "staging deploy"}); res.Mode != ModeText || !strings.Contains(res.Notice, "no embedder") || len(res.Memories) != 1 {
+		t.Fatalf("search without an embedder on embedded data: %+v", res)
+	}
+	e.Close()
+	e = open(t, opts)
+	ns = e.Namespace("agent")
 
 	// Re-embedding moves the namespace to the new vector space.
 	out := must(ns.Reembed(ctx))(t)

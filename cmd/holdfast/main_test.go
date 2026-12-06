@@ -591,3 +591,23 @@ func TestHealthcheck(t *testing.T) {
 		}
 	}
 }
+
+// A setting that is not valid is the user's to fix: it must not be reported
+// as internal (which the docs say means a bug in Holdfast), and it must name
+// the environment variable, since commands like memory_add have no flag for it.
+func TestBadSettingIsInvalidArgument(t *testing.T) {
+	for name, value := range map[string]string{
+		"HOLDFAST_RETAIN_FOR":     "bogus",
+		"HOLDFAST_FSYNC":          "sometimes",
+		"HOLDFAST_EMBEDDER":       "magic",
+		"HOLDFAST_SNAPSHOT_EVERY": "-3",
+		"HOLDFAST_VECTOR_INDEX":   "fast",
+	} {
+		h := newHarness(t)
+		h.env[name] = value
+		r := h.run("namespace_stats", "--data", t.TempDir())
+		if r.code == exitOK || !strings.Contains(r.stdout+r.stderr, `"invalid_argument"`) || !strings.Contains(r.stdout+r.stderr, "$"+name) {
+			t.Errorf("%s=%s: exit %d, want an invalid_argument error naming $%s\nstdout: %s\nstderr: %s", name, value, r.code, name, r.stdout, r.stderr)
+		}
+	}
+}

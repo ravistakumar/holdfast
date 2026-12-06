@@ -780,8 +780,8 @@ def part_defaults():
     global url
     section(f"defaults as shipped: the Compose file's environment, on localhost:{DEFAULT_PORT}")
     env = compose_environment()
-    check("docker-compose.yml passes 11 settings, each with a default",
-          lambda: len(env) == 11 and env["HOLDFAST_RETAIN_FOR"] == "all" and env["HOLDFAST_MCP_TOOLS"] == "core" and env["HOLDFAST_EMBEDDER"] == "hash" and env["HOLDFAST_API_KEYS"] == "", env)
+    check("docker-compose.yml passes 16 settings, each with a default",
+          lambda: len(env) == 16 and env["HOLDFAST_FSYNC"] == "always" and env["HOLDFAST_RETAIN_FOR"] == "all" and env["HOLDFAST_MCP_TOOLS"] == "core" and env["HOLDFAST_EMBEDDER"] == "hash" and env["HOLDFAST_API_KEYS"] == "", env)
     if not port_free(DEFAULT_PORT):
         print(f"        skipped: port {DEFAULT_PORT} is in use on this machine")
         return

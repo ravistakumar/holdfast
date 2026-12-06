@@ -133,7 +133,7 @@ the most any connection can be given:
 |---|---|
 | `core` (default) | context, memories, state, events, entity resolution |
 | `all` | plus history, fetching by ID, entity management, namespace statistics |
-| `admin` | plus re-embedding, deleting a namespace and reading the raw log |
+| `admin` | plus re-embedding, compacting and deleting a namespace, and reading the raw log |
 
 A connection can ask for less than the server allows, with `?tools=core` on
 the URL or `--tools core` on `holdfast mcp`. Asking for more is refused with a

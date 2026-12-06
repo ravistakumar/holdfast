@@ -125,8 +125,11 @@ Rules of thumb:
 - Reach for **state** when you would otherwise search for "the latest" of
   something. State is read by key, exactly, with no ranking involved.
 - **Link entities** by passing `entities: [{"type": "...", "name": "..."}]`.
-  They are created on first mention and matched afterwards ignoring case and
-  punctuation, so there is no need to resolve them first.
+  They are created on first mention and matched afterwards by name or alias,
+  ignoring case and punctuation, so there is no need to resolve them first.
+  A different spelling ("Ada L." for "Ada Lovelace") is a different entity
+  until you add it as an alias (`entity_update`) or merge the two
+  (`entity_merge`); `entity_resolve` lists such lookalikes as `candidates`.
 
 ## 4. Rules of the API, for agents writing code against it
 
