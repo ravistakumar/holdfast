@@ -57,9 +57,14 @@ Knowing the intended trust model helps tell a vulnerability from a setting.
   cut short, and in your backups. Deleting a namespace removes its directory
   at once. For erasure you can prove, use an encrypted volume and destroy
   its key.
-- **The log is sensitive.** `log_read` returns complete past values, which is
-  why it is not offered to agents over MCP unless the operator sets
-  `HOLDFAST_MCP_TOOLS=admin`.
+- **Past values stay readable.** `log_read` returns every change with its
+  complete value, which is why it is not offered to agents over MCP unless
+  the operator sets `HOLDFAST_MCP_TOOLS=admin`. The read operations in the
+  default `core` set also accept `as_of` and `as_of_seq`, so an agent can
+  still read a value as it was before it was changed or deleted, one key or
+  query at a time. Withholding `log_read` stops agents from browsing the
+  history; it does not hide deleted data from them. Data an agent must not
+  see again has to be gone from the history, as described above.
 - **`HOLDFAST_MCP_TOOLS` is a ceiling on what agents are offered.** An MCP
   connection gets that tool set, may ask for a smaller one with `?tools=`, and
   is refused if it asks for a larger one; a tool outside the set cannot be
@@ -85,12 +90,18 @@ Knowing the intended trust model helps tell a vulnerability from a setting.
 Every request is bounded: a body is at most 8 MiB; a memory's text 64 KiB; a
 state document or event payload 1 MiB; metadata 64 KiB; a client-supplied
 embedding 16384 dimensions; a batch 256 records; a search 100 results;
-filters 8 levels deep. Request headers must arrive within 10 seconds and a
+`context_get` 200 keys; a filter 128 conditions, 1000 items per `$in` or
+`$nin` and 8 levels of nesting. Request headers must arrive within 10 seconds and a
 whole request body within a minute; idle connections close after two.
 
 What is not bounded per caller: how many namespaces exist, how much each one
 holds, and so how much memory and disk the server uses, since all state is
-kept in memory and the log on disk. Reads at a past point (`as_of`,
+kept in memory and the log on disk. Each namespace written to since the
+server started keeps an open file until it stops, so very many namespaces
+can also exhaust the process's file descriptors. A filter's cost grows with
+the size of the documents it is matched against, and a search or listing
+holds the namespace's read lock while it runs, so writes to that namespace
+wait for it. Reads at a past point (`as_of`,
 `as_of_seq`) rebuild that point from the nearest snapshot, which costs more
 the further it is from one. Responses have no time limit, so that long
 operations such as `namespace_reembed` can finish. Anyone holding a key can
