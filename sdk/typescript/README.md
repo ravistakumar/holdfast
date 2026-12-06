@@ -1,6 +1,6 @@
 # Holdfast for TypeScript
 
-A typed client for [Holdfast](../../README.md), the durable memory and state
+A typed client for [Holdfast](https://github.com/ravistakumar/holdfast), the durable memory and state
 engine for AI agents. ESM, no runtime dependencies: it needs only a global
 `fetch`, so it runs on Node 20+, Deno, Bun, browsers and edge runtimes.
 

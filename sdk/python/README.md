@@ -1,6 +1,6 @@
 # Holdfast for Python
 
-A typed client for [Holdfast](../../README.md), the durable memory and state
+A typed client for [Holdfast](https://github.com/ravistakumar/holdfast), the durable memory and state
 engine for AI agents. Python 3.9+, standard library only.
 
 ```bash

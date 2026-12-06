@@ -1,0 +1,78 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ravistakumar/holdfast",
+  "title": "Holdfast",
+  "description": "Durable memory and state for AI agents: memories, documents, events and entities on one log.",
+  "version": "0.1.0",
+  "websiteUrl": "https://github.com/ravistakumar/holdfast",
+  "repository": {
+    "url": "https://github.com/ravistakumar/holdfast",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/ravistakumar/holdfast:0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeHint": "docker",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--mount",
+          "value": "type=volume,src={volume},dst=/data",
+          "description": "Docker volume that holds the data, so that it outlives the container. Only one process can have it open at a time.",
+          "isRequired": true,
+          "variables": {
+            "volume": {
+              "description": "Name of the Docker volume",
+              "isRequired": true,
+              "default": "holdfast-mcp-data"
+            }
+          }
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "valueHint": "command",
+          "value": "mcp",
+          "description": "Serve MCP over stdio from the data directory /data"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "HOLDFAST_MCP_TOOLS",
+          "description": "Tools offered to the agent: core (the small default set), all (every operation except the operator ones), or admin (adds log_read and namespace compact, re-embed and delete)",
+          "choices": ["core", "all", "admin"],
+          "default": "core"
+        },
+        {
+          "name": "HOLDFAST_NAMESPACE",
+          "description": "Namespace used by calls that name none",
+          "default": "default"
+        },
+        {
+          "name": "HOLDFAST_EMBEDDER",
+          "description": "How text becomes vectors: hash (built in, no network), openai (any OpenAI-compatible embeddings API) or none",
+          "choices": ["hash", "openai", "none"],
+          "default": "hash"
+        },
+        {
+          "name": "HOLDFAST_EMBEDDER_URL",
+          "description": "Base URL of an OpenAI-compatible embeddings API, when HOLDFAST_EMBEDDER is openai"
+        },
+        {
+          "name": "HOLDFAST_EMBEDDER_MODEL",
+          "description": "Embedding model, when HOLDFAST_EMBEDDER is openai"
+        },
+        {
+          "name": "HOLDFAST_EMBEDDER_API_KEY",
+          "description": "API key for the embeddings API, when it needs one",
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

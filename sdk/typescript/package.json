@@ -1,11 +1,30 @@
 {
   "name": "holdfast-sdk",
   "version": "0.1.0",
-  "private": true,
   "description": "Typed client for Holdfast, the durable memory and state engine for AI agents.",
   "license": "Apache-2.0",
+  "author": "Holdfast contributors",
+  "homepage": "https://github.com/ravistakumar/holdfast/tree/main/sdk/typescript#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ravistakumar/holdfast.git",
+    "directory": "sdk/typescript"
+  },
+  "bugs": {
+    "url": "https://github.com/ravistakumar/holdfast/issues"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "memory",
+    "mcp",
+    "llm",
+    "holdfast"
+  ],
   "type": "module",
   "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -22,10 +41,14 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
-    "test": "npm run typecheck && node --test \"test/**/*.test.ts\""
+    "test": "npm run typecheck && node --test \"test/**/*.test.ts\"",
+    "prepack": "npm run build"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "typescript": "^5.8.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

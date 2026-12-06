@@ -18,6 +18,19 @@ RUN mkdir /out/data
 # Distroless "static": CA certificates and time zones, no shell, no package
 # manager. The process runs as an unprivileged user.
 FROM gcr.io/distroless/static-debian12:nonroot
+# VERSION and REVISION are set by the release workflow from the Git tag and
+# commit; a local build says "dev".
+ARG VERSION=dev
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="Holdfast" \
+      org.opencontainers.image.description="Durable memory and state engine for AI agents, with an HTTP API and MCP" \
+      org.opencontainers.image.source="https://github.com/ravistakumar/holdfast" \
+      org.opencontainers.image.url="https://github.com/ravistakumar/holdfast" \
+      org.opencontainers.image.documentation="https://github.com/ravistakumar/holdfast/blob/main/docs/running.md" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      io.modelcontextprotocol.server.name="io.github.ravistakumar/holdfast"
 COPY --from=build /out/holdfast /usr/local/bin/holdfast
 COPY --from=build --chown=nonroot:nonroot /out/data /data
 
