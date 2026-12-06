@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -32,6 +33,7 @@ func (r *Relay) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	if client == nil {
 		client = http.DefaultClient
 	}
+	shown := redact(r.URL)
 	return serveLines(ctx, in, out, func(ctx context.Context, line []byte) []byte {
 		var msg struct {
 			ID     json.RawMessage `json:"id"`
@@ -51,7 +53,7 @@ func (r *Relay) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.URL, bytes.NewReader(line))
 		if err != nil {
-			return fail("the Holdfast URL %q is not valid: %v", r.URL, err)
+			return fail("the Holdfast URL %q is not valid", shown)
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json, text/event-stream")
@@ -71,7 +73,7 @@ func (r *Relay) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 		}
 		resp, err := client.Do(req)
 		if err != nil {
-			return fail("cannot reach the Holdfast server at %s: %v. Is it running?", r.URL, err)
+			return fail("cannot reach the Holdfast server at %s: %v. Is it running?", shown, err)
 		}
 		defer resp.Body.Close()
 		body, err := io.ReadAll(io.LimitReader(resp.Body, maxLine))
@@ -85,14 +87,24 @@ func (r *Relay) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 		var compact bytes.Buffer
 		if json.Compact(&compact, body) != nil {
 			// Not JSON: an authentication failure, a proxy's error page.
-			return fail("the Holdfast server at %s answered %s: %s", r.URL, resp.Status, truncate(string(body), 300))
+			return fail("the Holdfast server at %s answered %s: %s", shown, resp.Status, truncate(string(body), 300))
 		}
 		if !bytes.Contains(compact.Bytes(), []byte(`"jsonrpc"`)) {
 			// JSON, but not a protocol message: the HTTP layer's own error.
-			return fail("the Holdfast server at %s answered %s: %s", r.URL, resp.Status, truncate(compact.String(), 300))
+			return fail("the Holdfast server at %s answered %s: %s", shown, resp.Status, truncate(compact.String(), 300))
 		}
 		return compact.Bytes()
 	})
+}
+
+// redact returns the URL to show in messages, which reach a model: without
+// a password, if it has one.
+func redact(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "(unparseable)"
+	}
+	return u.Redacted()
 }
 
 // encodeHeaderValue makes a value safe to send in an HTTP header, using the

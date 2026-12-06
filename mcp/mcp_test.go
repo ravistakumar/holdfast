@@ -424,6 +424,15 @@ func TestRelay(t *testing.T) {
 	if len(msgs) != 1 || msgs[0].Error == nil || !strings.Contains(msgs[0].Error.Message, "cannot reach") || msgs[0].ID != float64(7) {
 		t.Fatalf("unreachable server: %+v", msgs)
 	}
+	// The message goes to a model; a password in the URL must not.
+	withPassword := &Relay{URL: "http://agent:hunter2@holdfast.test/mcp", Client: &http.Client{Transport: failing{}}}
+	msgs = stdio(t, func(ctx context.Context, in *strings.Reader, out *bytes.Buffer) error {
+		return withPassword.Serve(ctx, in, out)
+	}, `{"jsonrpc":"2.0","id":9,"method":"tools/list"}`)
+	if len(msgs) != 1 || msgs[0].Error == nil || strings.Contains(msgs[0].Error.Message, "hunter2") ||
+		!strings.Contains(msgs[0].Error.Message, "holdfast.test") {
+		t.Fatalf("a password in the URL was shown: %+v", msgs)
+	}
 	refused := &Relay{URL: "http://holdfast.test/mcp", Client: &http.Client{Transport: &handlerTransport{handler: http.HandlerFunc(
 		func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
