@@ -340,13 +340,17 @@ func decodeArgs(raw json.RawMessage, dst any, schema *Schema) error {
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
 		e := engine.Errorf(engine.CodeInvalidArgument, "unknown field %q", unknown[0])
+		// The suggestion ends its sentence with "?", so what follows must not
+		// add a "." of its own.
+		sep := ". "
 		if near := closest(unknown[0], valid); near != "" {
 			e.Message += fmt.Sprintf("; did you mean %q?", near)
+			sep = " "
 		}
 		if len(valid) == 0 {
-			e.Message += ". This operation takes no arguments."
+			e.Message += sep + "This operation takes no arguments."
 		} else {
-			e.Message += ". Valid fields: " + strings.Join(valid, ", ") + "."
+			e.Message += sep + "Valid fields: " + strings.Join(valid, ", ") + "."
 		}
 		return e.With("valid_fields", valid)
 	}

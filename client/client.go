@@ -93,7 +93,7 @@ func (c *Client) Call(ctx context.Context, operation string, args, result any) e
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return engine.Errorf(engine.CodeUnavailable, "cannot reach Holdfast at %s: %v", c.BaseURL, err)
+		return engine.Errorf(engine.CodeUnavailable, "cannot reach Holdfast at %s: %v. Is the server running (holdfast serve, or docker compose up -d), and is that its address (HOLDFAST_URL)?", c.BaseURL, err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))

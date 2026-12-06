@@ -272,8 +272,8 @@ func unknownFlag(op *api.Operation, flagName string) error {
 	probe, _ := jsonx.Marshal(map[string]any{strings.ReplaceAll(flagName, "-", "_"): nil})
 	_, err := api.New(nil, api.Options{}).Call(context.Background(), op.Name, probe)
 	msg := engine.AsError(err).Message
-	if i := strings.Index(msg, ". Valid fields"); i >= 0 {
-		msg = msg[:i]
+	if i := strings.Index(msg, "Valid fields"); i >= 0 {
+		msg = strings.TrimRight(msg[:i], ". ")
 	}
 	return fmt.Errorf("%s has no flag --%s (%s). Run \"holdfast %s --help\" for its flags", op.Name, flagName, msg, op.Name)
 }

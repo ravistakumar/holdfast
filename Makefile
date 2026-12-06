@@ -4,7 +4,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 MODULE_NOW := github.com/ravistakumar/holdfast
 
 .DEFAULT_GOAL := help
-.PHONY: help build run test lint fmt docs sdk check e2e docker clean rename-module
+.PHONY: help build run test lint fmt docs sdk check e2e docker clean rename-module demo usage
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -14,6 +14,12 @@ build: ## Build the binary into ./bin/holdfast
 
 run: build ## Build and run the server on localhost:4653, data in ./holdfast-data
 	./bin/holdfast serve
+
+demo: ## Kill an agent mid-task with SIGKILL and watch the next session resume it (no network)
+	go run ./examples/demo
+
+usage: build ## Regenerate docs/usage.md by running every example in it
+	python3 scripts/usage_doc.py bin/holdfast > docs/usage.md.tmp && mv docs/usage.md.tmp docs/usage.md
 
 test: ## Run every test, with the race detector
 	go test -race -count=1 ./...

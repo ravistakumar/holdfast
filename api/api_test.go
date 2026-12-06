@@ -242,7 +242,7 @@ func TestArgumentErrorsAreHelpful(t *testing.T) {
 		contains string
 	}{
 		{"memory_serch", `{}`, engine.CodeUnknownOperation, `did you mean "memory_search"`},
-		{"memory_add", `{"contnet": "x"}`, engine.CodeInvalidArgument, `unknown field "contnet"; did you mean "content"?`},
+		{"memory_add", `{"contnet": "x"}`, engine.CodeInvalidArgument, `unknown field "contnet"; did you mean "content"? Valid fields: content,`},
 		{"memory_add", `{"content": "x", "tags": ["a"]}`, engine.CodeInvalidArgument, "Valid fields: content, kind, metadata"},
 		{"memory_add", `{}`, engine.CodeInvalidArgument, "content is required"},
 		{"memory_add", `{"content": null}`, engine.CodeInvalidArgument, "content is required"},

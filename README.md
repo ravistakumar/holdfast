@@ -1,18 +1,74 @@
 # Holdfast
 
-**Durable memory and state for long-running AI agents, in one self-hosted engine.**
+**Memory that survives your agent.** Holdfast is a self-hosted memory and
+state engine for AI agents: what an agent learns, where it left off and what
+it did, kept durably and served over HTTP, MCP and a CLI. One Go binary, no
+dependencies, one directory on disk.
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![CI](https://github.com/ravistakumar/holdfast/actions/workflows/ci.yml/badge.svg)](https://github.com/ravistakumar/holdfast/actions/workflows/ci.yml)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)
 
-An agent that runs for hours, or comes back next week, needs to remember what
-it learned, know where it left off, and be able to show what it did. Today
-that means stitching together a vector database for recall, a document store
-for state, an event table for history, a tool-call log for audit, and glue
-code to keep "Ada", "ada" and "Ada L." from becoming three people.
+**The problem.** An agent that runs for hours, or comes back next week, loses
+everything when its process ends. Keeping it means stitching together a
+vector database for recall, a document store for state, an event table for
+history, an audit log, and glue code so that "Ada" and "Ada L." stay one
+person, and then hoping they agree after a crash.
 
-Holdfast is that stack as one system, with one API:
+**What is different.**
+
+- **Crash-safe by construction.** Every namespace is one append-only,
+  checksummed log; everything else is derived from it. A write is
+  acknowledged only once it is on disk, and every acknowledged write survives
+  `kill -9` (the demo below does exactly that).
+- **One API for the whole loop.** Memories with hybrid search, versioned
+  state with compare-and-swap, an event timeline, entities, and time travel
+  (`as_of` on every read), as 25 operations that are the same over HTTP, MCP
+  and the CLI.
+- **Nothing to operate.** No database to run, no model or API key needed to
+  start, and `cp -R` is a backup.
+
+## See it in ten seconds
+
+```bash
+git clone https://github.com/ravistakumar/holdfast && cd holdfast
+make demo        # needs Go 1.24+; no network, no Docker
+```
+
+The demo starts an agent session in its own process, lets it learn a few
+things and save its plan, kills it with SIGKILL in the middle of a burst of
+writes, then opens the same data in a new session. This is a real run:
+
+```
+Holdfast demo: an agent is killed mid-task, and the next session resumes it.
+Data: a new temporary directory, removed at the end.
+
+Session 1  (its own process)
+  learned 3 memories: canary procedure, Ada's rule, the 4.2 rollback lesson
+  saved its plan:     tasks/release-4.3  next step = "canary deploy"
+  logged a tool call: slack.post to #releases
+  watching the canary, writing an observation per check...
+  KILLED with SIGKILL (pid 94197) after 200 acknowledged observations
+
+Session 2  (reopened the data directory in 8ms)
+  acknowledged writes found: 200 of 200
+
+  context_get("deploy release to payments service") returned:
+    memory: Ada owns the payments service and wants a message in #releases before any deploy.
+    memory: The payments service deploys with a canary: 5% of traffic for 30 minutes before the rest.
+    memory: Release 4.2 was rolled back because the payments database migration locked the orders table.
+    plan:   next step = "canary deploy" (version 1)
+
+  resumed at "canary deploy", attempt 2 (plan is now version 2)
+  as_of before the resume, the plan was still version 1: nothing is overwritten in place
+
+Every write Holdfast acknowledged survived a kill -9. That is the whole point.
+```
+
+The code is [`examples/demo/main.go`](examples/demo/main.go), and a test runs
+it on every `make check`.
+
+## What you get
 
 | You need | Holdfast gives you |
 |---|---|
@@ -24,25 +80,26 @@ Holdfast is that stack as one system, with one API:
 | An audit trail and change feed | **The log**: every change, in order, with its author |
 | A way in for agents | **MCP**: every operation is a tool, at `/mcp` or over stdio |
 
-It is a single static binary with no dependencies, it keeps your data in a
-directory you can back up with `cp`, and it is Apache-2.0 licensed.
-
 > **Status: early.** The foundation works and is tested, but this is a `v0`:
 > single node, and the API may still change. See [what is not there yet](#what-is-not-there-yet).
 
 ## Quick start
 
-```bash
-git clone https://github.com/ravistakumar/holdfast && cd holdfast
-```
+Start a server, with Docker:
 
 ```bash
 docker compose up -d
 ```
 
-That is the whole setup. Holdfast is now at `http://localhost:4653`, with its
-data in a Docker volume. No Docker? With Go 1.24 or newer, `make run` does the
-same with data in `./holdfast-data`.
+or with Go 1.24 or newer, from the clone:
+
+```bash
+make run
+```
+
+Holdfast is now at `http://localhost:4653`, with its data in a Docker volume
+or in `./holdfast-data`. (CI runs the Docker Compose path and this quick start
+against it on every push.)
 
 Remember something, then find it again:
 
@@ -56,6 +113,10 @@ curl -s localhost:4653/v1/memory_add -d '{
 
 ```bash
 curl -s localhost:4653/v1/memory_search -d '{"query": "which language for a new service?"}'
+```
+
+```json
+{"memories":[{"id":"mem_01m94zbqcxc7c2phqcxzk9r3t0","content":"Ada prefers TypeScript for front ends and Go for new services","kind":"preference","entities":["ent_01m94zbqcxc7c2phqcxzk9r3t1"],"created_at":"2026-12-06T06:06:19.549311Z","updated_at":"2026-12-06T06:06:19.549311Z","seq":3,"score":1,"vector_score":0.39079153537750244,"text_score":0.6832449220729796}],"mode":"hybrid"}
 ```
 
 Keep state, safely, when several writers are involved (`if_version: 0` means
@@ -75,9 +136,11 @@ curl -s localhost:4653/v1/event_append -d '{"type": "tool_call", "tool": "web_se
 curl -s localhost:4653/v1/context_get -d '{"query": "new service language", "session": "run-1", "keys": ["plan"]}'
 ```
 
-[`examples/quickstart.sh`](examples/quickstart.sh) walks through every part of
-the API this way, including time travel and the change log, and checks each
-answer.
+[`docs/usage.md`](docs/usage.md) goes through all 25 operations this way,
+with the real answer to each. [`examples/quickstart.sh`](examples/quickstart.sh)
+runs a tour against a server and checks each answer, and
+[`docs/running.md`](docs/running.md) covers installing, configuring, MCP
+setup, backups and troubleshooting.
 
 ### Give an agent memory (MCP)
 
@@ -237,7 +300,7 @@ explains the design, its trade-offs, and the path from this single node to a
 horizontally scaled and managed service.
 
 For a sense of scale, on a laptop (Apple M4) with the built-in embedder: a
-hybrid search over 10,000 memories takes about 2.4 ms, a state read under a
+hybrid search over 10,000 memories takes about 2.5 ms, a state read under a
 microsecond, and a write about 40 µs plus the disk flush, which concurrent
 writers share. The benchmarks are
 in [`engine/bench_test.go`](engine/bench_test.go); run them on your hardware.
@@ -306,7 +369,7 @@ on it:
 - **Single node.** One process owns a data directory. No replication or failover yet.
 - **Memory-bound.** A namespace in use is held in RAM, indexes included. Opening one loads its latest snapshot and replays the records after it (about 0.04 s per 10,000 memories, however long the history). Idle namespaces are not unloaded yet.
 - **History is kept forever by default.** Without `HOLDFAST_RETAIN_FOR` or `HOLDFAST_RETAIN_RECORDS` logs only grow, and deleted data stays in the log until its namespace is deleted. Retention is one setting for the whole server, not per namespace, and compaction deletes whole log files, so a deletion becomes physical only once everything else in its file is older than the retention bound too.
-- **Exact vector search.** Every query scans the namespace's vectors. That is accurate and fast into the tens of thousands of memories per namespace; an approximate index for millions is future work.
+- **Vector search can be approximate at scale.** Below 20,000 vectors per namespace every search is exact. Above that, a clustered index is exact where vectors cluster and finds about 95% of the true nearest ten where they do not (filtered searches stay exact); `HOLDFAST_VECTOR_INDEX=exact` turns it off. It is in memory and not built for hundreds of millions of vectors.
 - **Similar-name lookups are scans too.** Resolving an entity by its exact name or an alias is a hash lookup, but reporting lookalikes compares a new name with every name of that type (about 2 ms at 10,000 entities).
 - **No repair tool.** A damaged log is reported precisely, but acting on the report is manual.
 - **Search returns the nearest memories, even weak ones.** Use `min_similarity`, or the `vector_score` and `text_score` on each hit, to cut off.
