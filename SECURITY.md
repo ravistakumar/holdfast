@@ -66,6 +66,49 @@ Knowing the intended trust model helps tell a vulnerability from a setting.
   called over MCP. It is not access control for the HTTP API, where any holder
   of a valid key can call any operation.
 
+- **Namespace names cannot reach outside the data directory.** A namespace
+  is a directory, and its name must match `[a-z0-9][a-z0-9._-]*` (at most 128
+  characters, no trailing dot, no Windows device names). Collection, key and
+  entity names never become file names.
+- **The data directory is trusted.** Anyone who can write to it can change the
+  data anyway. Holdfast still treats what it reads there as possibly damaged:
+  a log or snapshot that fails its checksums or does not parse is refused
+  (a snapshot is then rebuilt from the log), never trusted, and the parsers
+  are fuzzed (`go test -fuzz` targets in `internal/wal`, `engine` and
+  `internal/filter`). Deciding whether damage in a log is an interrupted write
+  searches the damaged region for intact frames; that search is bounded
+  (8 GiB of checksum work), so a deliberately crafted log can make opening
+  a namespace cost seconds of CPU, not hang it.
+
+## Limits, and what they do not cover
+
+Every request is bounded: a body is at most 8 MiB; a memory's text 64 KiB; a
+state document or event payload 1 MiB; metadata 64 KiB; a client-supplied
+embedding 16384 dimensions; a batch 256 records; a search 100 results;
+filters 8 levels deep. Request headers must arrive within 10 seconds and a
+whole request body within a minute; idle connections close after two.
+
+What is not bounded per caller: how many namespaces exist, how much each one
+holds, and so how much memory and disk the server uses, since all state is
+kept in memory and the log on disk. Reads at a past point (`as_of`,
+`as_of_seq`) rebuild that point from the nearest snapshot, which costs more
+the further it is from one. Responses have no time limit, so that long
+operations such as `namespace_reembed` can finish. Anyone holding a key can
+therefore make the server use a lot of memory, disk or CPU without breaking
+a rule. If keys go to parties you do not fully trust, put a proxy in front
+that limits request rates and sizes, and watch the server's memory and disk.
+
+## The client libraries
+
+The Python and TypeScript clients send the API key only to the URL they are
+given: they refuse to follow HTTP redirects (Holdfast never sends one), and
+report one as an `unavailable` error that names where it pointed. The Go
+client and `holdfast mcp --url` use Go's HTTP client, which follows
+redirects but drops the key when one leads anywhere but the original host or
+its subdomains. The key
+is read from `HOLDFAST_API_KEY` or passed in code, never on a command line,
+and error messages show the server URL without any password in it.
+
 ## A checklist for exposing Holdfast beyond localhost
 
 1. Set `HOLDFAST_API_KEYS` to long random values (`openssl rand -hex 24`), one
@@ -88,4 +131,6 @@ or corrupting the server with a crafted request, leaking a secret into logs or
 responses.
 
 Not vulnerabilities: anything that requires a valid API key and stays within
-what that key may do, and the documented behaviours above.
+what that key may do (including using resources within the limits above), and
+the documented behaviours above. A file in the data directory that crashes or
+hangs Holdfast is a bug worth fixing; report it as an ordinary issue.
