@@ -787,3 +787,51 @@ func TestContextKeysAreBoundedAndDeduplicated(t *testing.T) {
 	wantCode(t, err, CodeInvalidArgument)
 	must(r.Context(ctx, ContextQuery{Collection: "c", Keys: many[:MaxContextKeys]}))(t)
 }
+
+// A snapshot is checked against the invariants that applying records keeps:
+// a name or a redirect points at an entity that exists, and every version
+// in a document's history is there. One that breaks them is refused (and
+// the namespace rebuilt from the log) instead of loaded and left to panic
+// in a read.
+func TestSnapshotWithDanglingReferencesIsRefused(t *testing.T) {
+	dir := seedNamespace(t)
+	snaps, err := listSnapshots(dir)
+	if err != nil || len(snaps) == 0 {
+		t.Fatalf("no snapshot: %v", err)
+	}
+	data := must(os.ReadFile(snaps[len(snaps)-1].path))(t)
+	cut := bytes.LastIndexByte(data[:len(data)-1], '\n')
+	body := data[len(snapMagic) : cut+1]
+	if _, _, err := decodeSnapshot(frameSnapshot(body), defaultStateHistory, vector.Config{}); err != nil {
+		t.Fatalf("the unchanged snapshot is refused: %v", err)
+	}
+	for name, extra := range map[string]string{
+		"name to a missing entity":     `{"k":["person\u0000bob","ent_missing"]}`,
+		"redirect to a missing entity": `{"r":["ent_gone","ent_missing"]}`,
+		"null in a history":            `{"d":{"c":"x","k":"y","h":[null,{"collection":"x","key":"y","version":2,"value":{}}]}}`,
+	} {
+		crafted := append(append([]byte(nil), body...), extra+"\n"...)
+		if _, _, err := decodeSnapshot(frameSnapshot(crafted), defaultStateHistory, vector.Config{}); err == nil {
+			t.Errorf("%s: snapshot accepted", name)
+		}
+	}
+}
+
+// A panic while resolving an entity must not leave the namespace locked:
+// the server recovers from it, and every later write would wait forever.
+func TestResolveEntityReleasesTheLockWhenItPanics(t *testing.T) {
+	ns := newEngine(t).Namespace("agent")
+	must(ns.ResolveEntity(ctx, EntityResolve{Type: "person", Name: "Ada"}))(t)
+	n := must(ns.e.open("agent", false))(t)
+	n.mu.Lock()
+	n.st.names[nameKey("person", normalizeName("Bob"))] = "ent_missing" // breaks the invariant
+	n.mu.Unlock()
+	func() {
+		defer func() { recover() }()
+		ns.ResolveEntity(ctx, EntityResolve{Type: "person", Name: "Bob"})
+	}()
+	if !n.mu.TryLock() {
+		t.Fatal("the namespace is still locked after a panic in ResolveEntity")
+	}
+	n.mu.Unlock()
+}

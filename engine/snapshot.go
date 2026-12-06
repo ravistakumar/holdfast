@@ -322,8 +322,13 @@ func decodeSnapshot(data []byte, historyCap int, vc vector.Config) (*state, *sna
 				coll = make(map[string]*docEntry)
 				st.docs[d.Collection] = coll
 			}
+			for _, v := range d.History {
+				if v == nil {
+					return nil, nil, badSnapshot("item %d: state document is not valid", i+1)
+				}
+			}
 			cur := d.History[len(d.History)-1]
-			if cur == nil || cur.Collection != d.Collection || cur.Key != d.Key {
+			if cur.Collection != d.Collection || cur.Key != d.Key {
 				return nil, nil, badSnapshot("item %d: state document is not valid", i+1)
 			}
 			coll[d.Key] = &docEntry{cur: cur, history: d.History}
@@ -351,6 +356,18 @@ func decodeSnapshot(data []byte, historyCap int, vc vector.Config) (*state, *sna
 			st.names[it.Name[0]] = it.Name[1]
 		default:
 			return nil, nil, badSnapshot("item %d is empty", i+1)
+		}
+	}
+	// Applying records keeps every name and redirect pointing at an entity
+	// that exists; reads rely on it.
+	for _, key := range sortedKeys(st.names) {
+		if st.ents[st.names[key]] == nil {
+			return nil, nil, badSnapshot("name %q belongs to entity %s, which is not in the snapshot", key, st.names[key])
+		}
+	}
+	for _, from := range sortedKeys(st.redirects) {
+		if st.ents[st.redirects[from]] == nil {
+			return nil, nil, badSnapshot("entity %s was merged into %s, which is not in the snapshot", from, st.redirects[from])
 		}
 	}
 	// The entity links of memories are derived: a memory is linked to the

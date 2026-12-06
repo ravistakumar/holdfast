@@ -324,9 +324,11 @@ func (n *Namespace) ResolveEntity(ctx context.Context, in EntityResolve) (*Entit
 	if ns == nil {
 		return &EntityResolution{}, nil
 	}
-	ns.mu.RLock()
-	found, cands, rev := look(ns.st)
-	ns.mu.RUnlock()
+	found, cands, rev := func() (*EntityResolution, []EntityCandidate, uint64) {
+		ns.mu.RLock()
+		defer ns.mu.RUnlock() // even if look panics: the server recovers, writers must not hang
+		return look(ns.st)
+	}()
 	if found != nil {
 		return found, nil
 	}
