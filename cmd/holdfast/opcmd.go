@@ -42,7 +42,6 @@ var reserved = []string{"url", "api_key", "data", "json", "help"}
 type invocation struct {
 	args    []byte // the arguments object, as JSON
 	url     string // server to call; empty means the default
-	apiKey  string
 	dataDir string // open this directory instead of calling a server
 	help    bool
 }
@@ -80,7 +79,9 @@ func (c *cli) parseOperation(op *api.Operation, args []string) (*invocation, err
 		case "help":
 			inv.help = true
 			continue
-		case "url", "api_key", "data", "json":
+		case "api_key":
+			return nil, fmt.Errorf("there is no --api-key flag: a key on the command line can be read by every user of this machine. Set HOLDFAST_API_KEY in the environment instead")
+		case "url", "data", "json":
 			v, err := next()
 			if err != nil {
 				return nil, err
@@ -88,8 +89,6 @@ func (c *cli) parseOperation(op *api.Operation, args []string) (*invocation, err
 			switch name {
 			case "url":
 				inv.url = v
-			case "api_key":
-				inv.apiKey = v
 			case "data":
 				inv.dataDir = v
 			case "json":
@@ -300,7 +299,7 @@ func (c *cli) operation(op *api.Operation, args []string) int {
 	} else {
 		cl := &client.Client{
 			BaseURL: firstNonEmpty(inv.url, c.env("HOLDFAST_URL"), defaultURL),
-			APIKey:  firstNonEmpty(inv.apiKey, c.env("HOLDFAST_API_KEY")),
+			APIKey:  c.env("HOLDFAST_API_KEY"),
 			HTTP:    c.http,
 		}
 		var raw json.RawMessage
@@ -402,10 +401,10 @@ to add items.
 
 Where the call goes:
   --url <URL>       server to call (default $HOLDFAST_URL, else %s)
-  --api-key <key>   API key for the server (default $HOLDFAST_API_KEY)
   --data <dir>      open this data directory directly instead of calling a server
   --json <object>   all the arguments as one JSON object ("-" reads it from
                     standard input); flags override its fields
+The API key, if the server needs one, is read from $HOLDFAST_API_KEY.
 
 The result is printed as JSON. If the operation fails, the exit status is 1
 and the error is printed as {"error": {"code", "message"}} on standard error;

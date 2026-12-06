@@ -186,10 +186,17 @@ func TestOperationCommandsAgainstAServer(t *testing.T) {
 	if hits := h.ok("memory_search", "--query", "when can we deploy?").json(t)["memories"].([]any); len(hits) != 1 {
 		t.Errorf("memory_search: %v", hits)
 	}
-	// --api-key overrides the environment.
-	if r := h.run("memory_search", "--api-key", "wrong-key-000"); r.code != exitFailed {
-		t.Errorf("a wrong --api-key should fail; exit %d", r.code)
+	// A key on the command line is visible to every user of the machine (ps),
+	// so there is no flag for it: the error says where the key goes instead.
+	if r := h.run("memory_search", "--api-key", "wrong-key-000"); r.code != exitUsage ||
+		!strings.Contains(r.stderr, "HOLDFAST_API_KEY") || strings.Contains(r.stderr, "wrong-key-000") {
+		t.Errorf("--api-key: exit %d, stderr %q", r.code, r.stderr)
 	}
+	h.env["HOLDFAST_API_KEY"] = "wrong-key-000"
+	if r := h.run("memory_search"); r.code != exitFailed {
+		t.Errorf("a wrong HOLDFAST_API_KEY should fail; exit %d", r.code)
+	}
+	h.env["HOLDFAST_API_KEY"] = "s3cret-one"
 	// The whole arguments object can come from --json or standard input; flags win.
 	h.stdin = `{"query":"deploy","limit":50,"mode":"text"}`
 	got := h.ok("memory_search", "--json", "-", "--limit", "1").json(t)
