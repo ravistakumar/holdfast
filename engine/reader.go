@@ -169,7 +169,7 @@ type ContextQuery struct {
 	Session     string     `json:"session,omitempty" desc:"Only include events of this session."`
 	Entity      *EntityRef `json:"entity,omitempty" desc:"Focus on one entity, given as {id} or {type, name}: only memories and events linked to it are included."`
 	Collection  string     `json:"collection,omitempty" desc:"State collection to include documents from." default:"default"`
-	Keys        []string   `json:"keys,omitempty" desc:"Keys of the state documents to include. Omit to include the first documents of the collection."`
+	Keys        []string   `json:"keys,omitempty" desc:"Keys of the state documents to include, at most 200. Omit to include the first documents of the collection."`
 	MemoryLimit int        `json:"memory_limit,omitempty" desc:"Maximum number of memories." default:"8" min:"1" max:"50"`
 	EventLimit  int        `json:"event_limit,omitempty" desc:"Maximum number of events." default:"10" min:"1" max:"200"`
 	StateLimit  int        `json:"state_limit,omitempty" desc:"Maximum number of state documents when keys is omitted." default:"20" min:"1" max:"200"`
@@ -187,6 +187,10 @@ type Context struct {
 	Seq      uint64      `json:"seq" desc:"Log sequence number this context reflects. Pass it as as_of_seq to read the same point again."`
 }
 
+// MaxContextKeys bounds the keys of one context request, as state_limit
+// bounds the documents listed when keys is omitted.
+const MaxContextKeys = 200
+
 // maxContextEntities bounds the entity list of a context bundle.
 const maxContextEntities = 50
 
@@ -198,9 +202,19 @@ func (r *Reader) Context(ctx context.Context, q ContextQuery) (*Context, error) 
 	if err != nil {
 		return nil, err
 	}
+	if len(q.Keys) > MaxContextKeys {
+		return nil, Errorf(CodeInvalidArgument, "keys names %d documents; the limit is %d. Ask for fewer, or omit keys to list the collection.",
+			len(q.Keys), MaxContextKeys)
+	}
+	keys := make([]string, 0, len(q.Keys))
+	named := make(map[string]bool, len(q.Keys))
 	for _, key := range q.Keys {
 		if err := checkStateKey(key); err != nil {
 			return nil, err
+		}
+		if !named[key] {
+			named[key] = true
+			keys = append(keys, key)
 		}
 	}
 	search, err := r.prepareSearch(ctx, MemoryQuery{
@@ -230,8 +244,8 @@ func (r *Reader) Context(ctx context.Context, q ContextQuery) (*Context, error) 
 			out.Events[len(newestFirst)-1-i] = ev
 		}
 
-		if len(q.Keys) > 0 {
-			for _, key := range q.Keys {
+		if len(keys) > 0 {
+			for _, key := range keys {
 				if cur := st.current(coll, key); cur != nil && !cur.Deleted {
 					out.State = append(out.State, *cur)
 				}

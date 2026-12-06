@@ -198,7 +198,8 @@ export interface ContextGetArgs {
   /** State collection to include documents from. Default: `default`. */
   collection?: string;
   /**
-   * Keys of the state documents to include. Omit to include the first documents of the collection.
+   * Keys of the state documents to include, at most 200. Omit to include the first documents of the
+   * collection.
    */
   keys?: string[];
   /** Maximum number of memories. Default: `8`. Maximum: `50`. */

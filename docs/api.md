@@ -133,7 +133,7 @@ Call this at the start of a task or conversation, with query set to what you are
 | `session` | string |  | Only include events of this session. |
 | `entity` | [EntityRef](#entityref) |  | Focus on one entity, given as {id} or {type, name}: only memories and events linked to it are included. |
 | `collection` | string |  | State collection to include documents from. Default: `default`. |
-| `keys` | array of string |  | Keys of the state documents to include. Omit to include the first documents of the collection. |
+| `keys` | array of string |  | Keys of the state documents to include, at most 200. Omit to include the first documents of the collection. |
 | `memory_limit` | integer |  | Maximum number of memories. Default: `8`. Maximum: `50`. |
 | `event_limit` | integer |  | Maximum number of events. Default: `10`. Maximum: `200`. |
 | `state_limit` | integer |  | Maximum number of state documents when keys is omitted. Default: `20`. Maximum: `200`. |

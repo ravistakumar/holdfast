@@ -855,8 +855,8 @@ class Operations:
             entity: Focus on one entity, given as {id} or {type, name}: only memories and events
                 linked to it are included.
             collection: State collection to include documents from. Default: `default`.
-            keys: Keys of the state documents to include. Omit to include the first documents of
-                the collection.
+            keys: Keys of the state documents to include, at most 200. Omit to include the first
+                documents of the collection.
             memory_limit: Maximum number of memories. Default: `8`. Maximum: `50`.
             event_limit: Maximum number of events. Default: `10`. Maximum: `200`.
             state_limit: Maximum number of state documents when keys is omitted. Default: `20`.

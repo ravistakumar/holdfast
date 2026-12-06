@@ -767,3 +767,23 @@ func TestEmbeddingWidthIsBounded(t *testing.T) {
 	wantCode(t, err, CodeInvalidArgument)
 	must(ns.AddMemory(ctx, MemoryInput{Content: "widest allowed", Embedding: wide[:MaxEmbeddingDims]}))(t)
 }
+
+// context_get returns each requested document once, and refuses more keys
+// than it will ever return: a small request must not produce a response
+// hundreds of times its size by naming one large document again and again.
+func TestContextKeysAreBoundedAndDeduplicated(t *testing.T) {
+	ns := newEngine(t).Namespace("agent")
+	must(ns.PutState(ctx, StatePut{Collection: "c", Key: "k", Value: json.RawMessage(`{"big":true}`)}))(t)
+	r := must(ns.Read(AsOf{}))(t)
+	got := must(r.Context(ctx, ContextQuery{Collection: "c", Keys: []string{"k", "k", "k", "missing"}}))(t)
+	if len(got.State) != 1 {
+		t.Fatalf("got %d documents for one key named three times, want 1", len(got.State))
+	}
+	many := make([]string, MaxContextKeys+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("k%d", i)
+	}
+	_, err := r.Context(ctx, ContextQuery{Collection: "c", Keys: many})
+	wantCode(t, err, CodeInvalidArgument)
+	must(r.Context(ctx, ContextQuery{Collection: "c", Keys: many[:MaxContextKeys]}))(t)
+}
