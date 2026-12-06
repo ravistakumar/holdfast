@@ -618,3 +618,24 @@ func TestBadSettingIsInvalidArgument(t *testing.T) {
 		}
 	}
 }
+
+// A release binary (VERSION set from the tag), "go install ...@v0.1.0" and
+// "make build" from a tagged checkout must all report the same version as
+// the Docker image and the SDKs.
+func TestVersionFrom(t *testing.T) {
+	cases := []struct{ linked, module, want string }{
+		{"0.1.0", "", "0.1.0"},  // release build: VERSION=0.1.0
+		{"v0.1.0", "", "0.1.0"}, // make build: git describe gives the tag
+		{"v0.1.0-3-gabc1234-dirty", "", "0.1.0-3-gabc1234-dirty"},
+		{"dev", "v0.1.0", "0.1.0"}, // go install ...@v0.1.0
+		{"dev", "(devel)", "dev"},  // go build in a clone
+		{"dev", "", "dev"},
+		{"abc1234", "", "abc1234"}, // git describe with no tag yet
+		{"vNext", "", "vNext"},     // only a "v" before a digit is a tag prefix
+	}
+	for _, c := range cases {
+		if got := versionFrom(c.linked, c.module); got != c.want {
+			t.Errorf("versionFrom(%q, %q) = %q, want %q", c.linked, c.module, got, c.want)
+		}
+	}
+}

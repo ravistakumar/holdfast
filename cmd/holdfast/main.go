@@ -113,13 +113,26 @@ func (c *cli) run(args []string) int {
 
 // buildVersion reports the version this binary was built from.
 func buildVersion() string {
-	if version != "dev" {
-		return version
+	module := ""
+	if info, ok := debug.ReadBuildInfo(); ok {
+		module = info.Main.Version
 	}
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
-		return info.Main.Version
+	return versionFrom(version, module)
+}
+
+// versionFrom picks the version to report: the one set at build time, else
+// the module version that "go install ...@v0.1.0" records, else "dev". The
+// leading "v" of a Git tag is dropped, so that a release binary, a "go
+// install" of the same tag, the Docker image and the SDKs all say 0.1.0.
+func versionFrom(linked, module string) string {
+	v := linked
+	if v == "dev" && module != "" && module != "(devel)" {
+		v = module
 	}
-	return version
+	if len(v) > 1 && v[0] == 'v' && v[1] >= '0' && v[1] <= '9' {
+		v = v[1:]
+	}
+	return v
 }
 
 // envOr returns an environment variable, or def if it is unset or empty.
