@@ -274,7 +274,7 @@ was chosen, behind an interface so it can be replaced:
 
 - **Vectors**: an inverted-file index (`vector.IVF`) with no tuning knobs.
   Below 20,000 vectors in a namespace, a search scans them all and is exact
-  (about 1 ms at 10,000). From 20,000, the index splits the vectors into
+  (about 0.7 ms at 10,000). From 20,000, the index splits the vectors into
   clusters with k-means, learned at the first search and relearned when the
   count doubles or halves. A search reads clusters nearest first, and stops
   when no remaining cluster can hold a better vector: each cluster knows its
@@ -432,7 +432,7 @@ Stated plainly, so that nobody finds them the hard way:
   interval.
 - **Snapshots cost a pause for writers.** Encoding a snapshot holds off
   writes to that namespace (not reads): about 60 ms at 10,000 memories and
-  0.2 s at 50,000, every 10,000 records. Closed log segments older than the
+  0.23 s at 50,000, every 10,000 records. Closed log segments older than the
   snapshot are not checksummed at open, only when time travel or `log_read`
   first reads them, so damage there is reported then.
 - **A snapshot is not verified against a full replay.** It is checked for
@@ -458,8 +458,8 @@ Stated plainly, so that nobody finds them the hard way:
   data at 50,000; 99.7% on the hash embedder's vectors). Where vectors
   cluster it is exact. `HOLDFAST_VECTOR_INDEX=exact` makes every search
   exact. The first search after a namespace reaches 20,000 vectors, or
-  doubles since, pays for learning the clustering; that time has not yet
-  been measured reliably (see docs/benchmarks.md).
+  doubles since, pays for learning the clustering: about 0.36 s at 50,000
+  vectors of 256 dimensions.
 - **Similar-name lookups are scans.** `entity_resolve` of a name that does not
   exist yet, and `entity_list`, look at every entity of the type (see the
   numbers below). Exact name and alias lookups do not.
@@ -482,24 +482,25 @@ Stated plainly, so that nobody finds them the hard way:
 
 Measured with the benchmarks in `engine/bench_test.go` on an Apple M4 iMac,
 one calling goroutine, the built-in 256-dimension hash embedder, synthetic
-20-word memories, at a commit before the security fixes of 2026-12-06. They
-are a sanity check, not a benchmark suite.
+20-word memories, at commit f398be3 on 2026-12-06 with the machine idle; each
+is the middle of three runs. They are a sanity check, not a benchmark suite.
 [docs/benchmarks.md](docs/benchmarks.md) gives the exact commands, the data
 and the caveats; `make bench` reruns them on your own hardware.
 
 | Operation | Time |
 |---|---|
-| `memory_add`, without the disk flush | 41 µs |
-| `memory_add`, with `fsync=always`, one writer | 4 ms (the flush) |
-| `memory_add`, with `fsync=always`, 8 / 32 concurrent writers | 0.97 ms / 0.27 ms per write |
-| `state_put` / `state_get`, without the disk flush | 15 µs / 0.3 µs |
-| `event_append`, without the disk flush | 12 µs |
-| `memory_search` hybrid over 1,000 / 10,000 / 50,000 memories | 0.36 ms / 2.5 ms / 10 ms |
-| `memory_search` vector only over 1,000 / 10,000 / 50,000 memories | 0.13 ms / 1.0 ms / 2.1 ms |
-| `memory_search` hybrid with a metadata filter, 1,000 / 10,000 / 50,000 | 0.40 ms / 5.2 ms / 38 ms |
+| `memory_add`, without the disk flush | 31 µs |
+| `memory_add`, with `fsync=always`, one writer | 3.9 ms (the flush) |
+| `memory_add`, with `fsync=always`, 8 / 32 concurrent writers | 0.99 ms / 0.26 ms per write |
+| `state_put` / `state_get`, without the disk flush | 5.7 µs / 0.17 µs |
+| `event_append`, without the disk flush | 10 µs |
+| `memory_search` hybrid over 1,000 / 10,000 / 50,000 memories | 0.17 ms / 1.5 ms / 6.0 ms |
+| `memory_search` vector only over 1,000 / 10,000 / 50,000 memories | 0.07 ms / 0.67 ms / 1.7 ms |
+| `memory_search` hybrid with a metadata filter, 1,000 / 10,000 / 50,000 | 0.21 ms / 2.0 ms / 18 ms |
 | Opening a namespace of 10,000 / 50,000 memories: replaying the log | 0.11 s / 0.61 s |
-| Opening it from a snapshot / a snapshot and 1,000 later records | 0.04 s / 0.06 s (10,000); 0.24 s / 0.25 s (50,000) |
-| Opening 10,000 memories with 100,000 records of history: log / snapshot | 1.2 s / 0.06 s |
-| Writing a snapshot of 10,000 / 50,000 memories (writers wait for part of it) | 58 ms / 0.23 s |
-| `entity_resolve` of an unknown name among 1,000 / 10,000 / 50,000 entities | 0.13 ms / 2.3 ms / 14 ms |
+| Opening it from a snapshot / a snapshot and 1,000 later records | 0.04 s / 0.05 s (10,000); 0.24 s / 0.25 s (50,000) |
+| Opening 10,000 memories with 100,000 records of history: log / snapshot | 1.2 s / 0.04 s |
+| Writing a snapshot of 10,000 / 50,000 memories (writers wait for part of it) | 59 ms / 0.23 s |
+| `entity_resolve` of an unknown name among 1,000 / 10,000 / 50,000 entities | 0.13 ms / 2.3 ms / 13 ms |
 | `entity_list`, one page of 1,000 / 10,000 / 50,000 entities | 0.27 ms / 3.2 ms / 19 ms |
+| Learning the vector clustering at 50,000 vectors (first search) | 0.36 s |

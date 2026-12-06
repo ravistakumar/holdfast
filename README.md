@@ -317,8 +317,8 @@ explains the design, its trade-offs, and the path from this single node to a
 horizontally scaled and managed service.
 
 For a sense of scale, on an Apple M4 iMac with the built-in embedder: a
-hybrid search over 10,000 memories took about 2.5 ms, a state read under a
-microsecond, and a write about 40 µs plus the disk flush, which concurrent
+hybrid search over 10,000 memories took about 1.5 ms, a state read under a
+microsecond, and a write about 30 µs plus the disk flush, which concurrent
 writers share. [docs/benchmarks.md](docs/benchmarks.md) says how these were
 measured and how far to trust them; `make bench` reruns them on your hardware.
 

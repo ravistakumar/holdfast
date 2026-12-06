@@ -34,10 +34,11 @@ First public release, not yet tagged.
 
 - Concurrent writers share one fsync (group commit). With fsync on every
   write, 32 concurrent writers went from about 4 ms to 0.27 ms per
-  acknowledged write on the laptop measured; a single writer is unchanged.
+  acknowledged write on the iMac measured; a single writer is unchanged.
 - Keyword and filtered search ask the filter once per document and keep only
   the top results in a heap: hybrid search over 50,000 memories went from
-  about 22 ms to 10 ms with identical results.
+  about 22 ms to 10 ms with identical results (6 ms at commit
+  f398be3; see docs/benchmarks.md).
 - From 20,000 vectors per namespace, vector search uses a clustered index
   that reads only the clusters that can hold the nearest vectors. It is exact
   where vectors cluster and on filtered searches; on unclustered data it

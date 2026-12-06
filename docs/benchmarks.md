@@ -49,7 +49,7 @@ what it measures.
   the embedding call, usually far more than everything measured here.
 - Writes use `fsync=never` unless the row says otherwise. On macOS Go's file
   sync issues `F_FULLFSYNC`, a full flush of the drive's cache, which is what
-  the roughly 4 ms per flush measures. Linux `fsync` on a server SSD is
+  the roughly 3.9 ms per flush measures. Linux `fsync` on a server SSD is
   usually much faster.
 - The vector benchmarks use three kinds of vectors: random vectors around
   subtopics of topics (clustered, like embeddings of texts on a range of
@@ -75,36 +75,50 @@ Below 20,000 vectors in a namespace (12,000 here uses a lower threshold to
 exercise the index), the engine does not use the index at all: every search is
 exact. Filtered searches are exact at any size.
 
-### Timings (measured 2026-12-05, before the security fixes of 2026-12-06)
+### Timings (measured at commit f398be3 on 2026-12-06)
 
-These are the numbers in ARCHITECTURE.md, from single runs of the same
-benchmarks at an earlier commit. The machine's load was not recorded. The raw
-output survives only for the write and search rows.
+One `make bench` run on an idle machine: the load average, sampled every 30
+seconds, stayed between 1.7 and 4.1 for the whole run. Each benchmark ran
+three times; the table gives the middle value, and the three agreed within a
+few percent except where a range is shown.
 
 | Operation | Time |
 |---|---|
-| `memory_add`, without the disk flush | 41 µs |
-| `memory_add`, with `fsync=always`, one writer | 4 ms (the flush) |
-| `memory_add`, with `fsync=always`, 8 / 32 concurrent writers | 0.97 ms / 0.27 ms per write |
-| `state_put` / `state_get`, without the disk flush | 15 µs / 0.3 µs |
-| `event_append`, without the disk flush | 12 µs |
-| `memory_search` hybrid over 1,000 / 10,000 / 50,000 memories | 0.36 ms / 2.5 ms / 10 ms |
-| `memory_search` vector only over 1,000 / 10,000 / 50,000 memories | 0.13 ms / 1.0 ms / 2.1 ms |
-| `memory_search` hybrid with a metadata filter, 1,000 / 10,000 / 50,000 | 0.40 ms / 5.2 ms / 38 ms |
+| `memory_add`, without the disk flush | 31 µs (30 to 45) |
+| `memory_add`, with `fsync=always`, one writer | 3.9 ms (the flush) |
+| `memory_add`, with `fsync=always`, 8 / 32 concurrent writers | 0.99 ms / 0.26 ms per write |
+| `state_put` / `state_get`, without the disk flush | 5.7 µs (5.6 to 6.6) / 0.17 µs (0.15 to 0.17) |
+| `event_append`, without the disk flush | 10 µs (9.5 to 10.9) |
+| `memory_search` hybrid over 1,000 / 10,000 / 50,000 memories | 0.17 ms / 1.5 ms / 6.0 ms |
+| `memory_search` vector only over 1,000 / 10,000 / 50,000 memories | 0.07 ms / 0.67 ms / 1.7 ms |
+| `memory_search` keyword only over 1,000 / 10,000 / 50,000 memories | 0.07 ms / 0.82 ms / 4.2 ms |
+| `memory_search` hybrid with a metadata filter, 1,000 / 10,000 / 50,000 | 0.21 ms / 2.0 ms / 18 ms (17.2 to 18.0) |
 | Opening a namespace of 10,000 / 50,000 memories: replaying the log | 0.11 s / 0.61 s |
-| Opening it from a snapshot / a snapshot and 1,000 later records | 0.04 s / 0.06 s (10,000); 0.24 s / 0.25 s (50,000) |
-| Opening 10,000 memories with 100,000 records of history: log / snapshot | 1.2 s / 0.06 s |
-| Writing a snapshot of 10,000 / 50,000 memories | 58 ms / 0.23 s |
-| `entity_resolve` of an unknown name among 1,000 / 10,000 / 50,000 entities | 0.13 ms / 2.3 ms / 14 ms |
+| Opening it from a snapshot / a snapshot and 1,000 later records | 0.04 s / 0.05 s (10,000); 0.24 s / 0.25 s (50,000) |
+| Opening 10,000 memories with 100,000 records of history: log / snapshot | 1.2 s / 0.04 s |
+| Writing a snapshot of 10,000 / 50,000 memories | 59 ms (57 to 61) / 0.23 s |
+| `entity_resolve` of an unknown name among 1,000 / 10,000 / 50,000 entities | 0.13 ms / 2.3 ms / 13 ms |
 | `entity_list`, one page of 1,000 / 10,000 / 50,000 entities | 0.27 ms / 3.2 ms / 19 ms |
+| Learning the vector clustering at 50,000 vectors (first search) | 0.36 s |
 
-They have not yet been confirmed at the current commit. An attempt on
-2026-12-06 ran with a load average between 38 and 57 from other work on the
-machine.
-Under that load `memory_add` took 106 to 139 µs without the flush and 7.6 to
-13.9 ms with it, and learning the vector clustering at 50,000 took 4.8 to
-7.3 s. Those runs show what load does to these numbers, not what Holdfast
-costs, and are not quoted anywhere.
+The clustering time is logged once per kind of vector by `BenchmarkIVF`
+(357 to 362 ms across the three kinds), so it is three measurements, not
+nine. It times the index alone; in a namespace the first search after the
+index is (re)learned pays it on top of the search itself.
+
+The table that stood here before was measured on 2026-12-05 at an earlier
+commit, in single runs at a load that was not recorded. This run confirmed
+its write-flush, concurrent-writer, opening, snapshot and entity figures;
+its searches and its writes without a flush were slower than measured here
+(hybrid search over 10,000 memories 2.5 ms, `memory_add` 41 µs,
+`state_put` 15 µs). Whether that was load or code changed since is not
+known, so only this run is quoted.
+
+An earlier attempt on 2026-12-06 ran with a load average between 38 and 57
+from other work on the machine. Under that load `memory_add` took 106 to
+139 µs without the flush and 7.6 to 13.9 ms with it, and learning the vector
+clustering at 50,000 took 4.8 to 7.3 s: what load does to these numbers,
+not what Holdfast costs.
 
 The crash demo's "reopened the data directory in 8ms" in the README is the
 output of one run of `make demo`. It times opening a small namespace, and it
