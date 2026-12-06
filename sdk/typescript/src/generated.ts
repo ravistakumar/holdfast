@@ -267,7 +267,8 @@ export interface MemoryAddArgs {
   id?: string;
   /**
    * Advanced: a precomputed embedding to store instead of having the server embed the content. Must
-   * have the namespace's vector size, which on a server with an embedder is that embedder's.
+   * have the namespace's vector size, which on a server with an embedder is that embedder's; at most
+   * 16384 dimensions.
    */
   embedding?: number[];
   /**

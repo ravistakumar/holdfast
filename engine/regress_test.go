@@ -752,3 +752,18 @@ func TestVectorIndexAnswersTheSameAfterRestart(t *testing.T) {
 		t.Fatalf("clustered search differs from an exact scan\n--- clustered ---\n%s\n--- exact ---\n%s", live, got)
 	}
 }
+
+// A namespace's vectors are as wide as the first one stored. Without a
+// server embedder that is the client's choice, so the width is bounded: one
+// memory must not be able to carry megabytes of vector, and every later
+// search pay for it.
+func TestEmbeddingWidthIsBounded(t *testing.T) {
+	opts := testOptions(t.TempDir())
+	opts.Embedder = nil
+	ns := open(t, opts).Namespace("agent")
+	wide := make([]float32, MaxEmbeddingDims+1)
+	wide[0] = 1
+	_, err := ns.AddMemory(ctx, MemoryInput{Content: "too wide", Embedding: wide})
+	wantCode(t, err, CodeInvalidArgument)
+	must(ns.AddMemory(ctx, MemoryInput{Content: "widest allowed", Embedding: wide[:MaxEmbeddingDims]}))(t)
+}

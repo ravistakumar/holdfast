@@ -167,7 +167,7 @@ Use it for facts, preferences, decisions and lessons that should outlive the cur
 | `entities` | array of [EntityRef](#entityref) |  | Entities this memory is about, each given as {id} or {type, name}. Named entities that do not exist yet are created. |
 | `source` | string |  | Where this came from, for example an event ID or a URL. |
 | `id` | string |  | Optional ID of your choosing, to make retries safe: adding an ID that exists fails with already_exists. Generated when omitted. |
-| `embedding` | array of number |  | Advanced: a precomputed embedding to store instead of having the server embed the content. Must have the namespace's vector size, which on a server with an embedder is that embedder's. |
+| `embedding` | array of number |  | Advanced: a precomputed embedding to store instead of having the server embed the content. Must have the namespace's vector size, which on a server with an embedder is that embedder's; at most 16384 dimensions. |
 | `namespace` | string |  | Namespace to work in: an isolated space, typically one per agent, user, project or tenant. Omit to use the default namespace. |
 
 Returns:

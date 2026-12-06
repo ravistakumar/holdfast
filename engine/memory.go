@@ -20,7 +20,7 @@ type MemoryInput struct {
 	Entities  []EntityRef    `json:"entities,omitempty" desc:"Entities this memory is about, each given as {id} or {type, name}. Named entities that do not exist yet are created."`
 	Source    string         `json:"source,omitempty" desc:"Where this came from, for example an event ID or a URL."`
 	ID        string         `json:"id,omitempty" desc:"Optional ID of your choosing, to make retries safe: adding an ID that exists fails with already_exists. Generated when omitted."`
-	Embedding []float32      `json:"embedding,omitempty" desc:"Advanced: a precomputed embedding to store instead of having the server embed the content. Must have the namespace's vector size, which on a server with an embedder is that embedder's."`
+	Embedding []float32      `json:"embedding,omitempty" desc:"Advanced: a precomputed embedding to store instead of having the server embed the content. Must have the namespace's vector size, which on a server with an embedder is that embedder's; at most 16384 dimensions."`
 }
 
 // MemoryPatch describes changes to a memory. Nil fields are left as they are.
@@ -94,9 +94,18 @@ func (e *Engine) checkContent(content string) error {
 	return nil
 }
 
+// MaxEmbeddingDims bounds the size of a client-supplied embedding. The widest
+// common embedding models produce a few thousand dimensions; this leaves room
+// for larger ones while keeping one vector to 64 KiB, the size of the largest
+// memory text.
+const MaxEmbeddingDims = 16384
+
 func checkEmbedding(v []float32) error {
 	if len(v) == 0 {
 		return nil
+	}
+	if len(v) > MaxEmbeddingDims {
+		return Errorf(CodeInvalidArgument, "embedding has %d dimensions; the limit is %d", len(v), MaxEmbeddingDims)
 	}
 	if err := vector.Validate(v); err != nil {
 		return Errorf(CodeInvalidArgument, "embedding is not valid: %v", err)

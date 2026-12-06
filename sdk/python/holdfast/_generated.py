@@ -919,7 +919,7 @@ class Operations:
                 fails with already_exists. Generated when omitted.
             embedding: Advanced: a precomputed embedding to store instead of having the server
                 embed the content. Must have the namespace's vector size, which on a server with an
-                embedder is that embedder's.
+                embedder is that embedder's; at most 16384 dimensions.
             namespace: Namespace to work in. Defaults to the client's namespace.
 
         Returns:
