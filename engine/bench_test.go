@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/holdfast-db/holdfast/embed"
+	"github.com/ravistakumar/holdfast/embed"
 )
 
 // These benchmarks back the numbers quoted in the README and ARCHITECTURE.md.

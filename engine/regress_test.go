@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/holdfast-db/holdfast/embed"
-	"github.com/holdfast-db/holdfast/internal/vector"
+	"github.com/ravistakumar/holdfast/embed"
+	"github.com/ravistakumar/holdfast/internal/vector"
 )
 
 // Regression tests for defects found by review. Each one names the property

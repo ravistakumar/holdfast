@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/holdfast-db/holdfast/internal/ulid"
+	"github.com/ravistakumar/holdfast/internal/ulid"
 )
 
 // EventInput describes an event to record.

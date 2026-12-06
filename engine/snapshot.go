@@ -18,10 +18,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/holdfast-db/holdfast/internal/jsonx"
-	"github.com/holdfast-db/holdfast/internal/textindex"
-	"github.com/holdfast-db/holdfast/internal/vector"
-	"github.com/holdfast-db/holdfast/internal/wal"
+	"github.com/ravistakumar/holdfast/internal/jsonx"
+	"github.com/ravistakumar/holdfast/internal/textindex"
+	"github.com/ravistakumar/holdfast/internal/vector"
+	"github.com/ravistakumar/holdfast/internal/wal"
 )
 
 // A snapshot is the state of a namespace after one log record, written to a

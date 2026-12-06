@@ -15,7 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/holdfast-db/holdfast/internal/jsonx"
+	"github.com/ravistakumar/holdfast/internal/jsonx"
 )
 
 // DefaultCollection is the state collection used when none is named.

@@ -3,7 +3,7 @@
 **Durable memory and state for long-running AI agents, in one self-hosted engine.**
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![CI](https://github.com/holdfast-db/holdfast/actions/workflows/ci.yml/badge.svg)](https://github.com/holdfast-db/holdfast/actions/workflows/ci.yml)
+[![CI](https://github.com/ravistakumar/holdfast/actions/workflows/ci.yml/badge.svg)](https://github.com/ravistakumar/holdfast/actions/workflows/ci.yml)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)
 
 An agent that runs for hours, or comes back next week, needs to remember what
@@ -33,7 +33,7 @@ directory you can back up with `cp`, and it is Apache-2.0 licensed.
 ## Quick start
 
 ```bash
-git clone https://github.com/holdfast-db/holdfast && cd holdfast
+git clone https://github.com/ravistakumar/holdfast && cd holdfast
 ```
 
 ```bash
@@ -168,8 +168,9 @@ The API is built to be predictable, for people and for models:
 Python and TypeScript have typed clients, generated from the same operation
 registry as the server, so they cannot disagree with it about what an
 operation takes or returns. Each is one file of standard-library code on top
-of the generated layer, with no runtime dependencies. Until they are published,
-install them from a clone of this repository:
+of the generated layer, with no runtime dependencies. They are not on PyPI or
+npm yet (the packages named `holdfast` there are unrelated projects, so do not
+install those); install them from a clone of this repository:
 
 ```bash
 pip install ./sdk/python                                       # Python 3.9+
@@ -184,7 +185,7 @@ print(hf.memory_search(query="what does Ada prefer?").memories[0].content)
 ```
 
 ```typescript
-import { Holdfast } from "holdfast"; // npm install <clone>/sdk/typescript, after npm run build there
+import { Holdfast } from "holdfast-sdk"; // npm install <clone>/sdk/typescript, after npm run build there
 
 const hf = new Holdfast(); // Node 20+, Deno, Bun, edge runtimes: anything with fetch
 await hf.memoryAdd({ content: "Ada prefers Go for new services" });

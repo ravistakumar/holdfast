@@ -21,12 +21,12 @@ jobs:
       matrix:
         include:
           # The oldest Go the module supports (see go.mod) and the newest.
-          - { os: ubuntu-latest, go: "1.24.x" }
+          - { os: ubuntu-latest, go: "1.24.0" }
           - { os: ubuntu-latest, go: stable }
           - { os: macos-latest, go: stable }
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: ${{ matrix.go }}
       - name: Check formatting
@@ -61,14 +61,14 @@ jobs:
     name: End to end (binary, documentation and SDKs)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: stable
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.x"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           # 22.18 and newer run TypeScript files directly, as the examples do.
           node-version: "22"
@@ -85,8 +85,8 @@ jobs:
     runs-on: windows-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: stable
       - run: go test -count=1 ./...
@@ -97,14 +97,14 @@ jobs:
     name: Docker Compose quick start
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Start Holdfast
         run: docker compose up --build --detach --wait --wait-timeout 120
       - name: Run the quick start against it
         run: ./examples/quickstart.sh
       - name: Run the Python example against it
         run: python3 examples/python/agent_memory.py
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "22"
       - name: Run the TypeScript example against it

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/holdfast-db/holdfast/embed"
-	"github.com/holdfast-db/holdfast/engine"
+	"github.com/ravistakumar/holdfast/embed"
+	"github.com/ravistakumar/holdfast/engine"
 )
 
 var ctx = context.Background()

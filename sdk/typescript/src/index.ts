@@ -1,6 +1,6 @@
 // Holdfast: durable memory and state for AI agents. A typed client.
 //
-//   import { Holdfast, HoldfastError } from "holdfast";
+//   import { Holdfast, HoldfastError } from "holdfast-sdk";
 //
 //   const hf = new Holdfast({ namespace: "my-agent" });   // HOLDFAST_URL, HOLDFAST_API_KEY
 //   await hf.memoryAdd({ content: "Ada prefers TypeScript for new services." });

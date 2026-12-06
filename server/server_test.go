@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/holdfast-db/holdfast/api"
-	"github.com/holdfast-db/holdfast/embed"
-	"github.com/holdfast-db/holdfast/engine"
-	"github.com/holdfast-db/holdfast/mcp"
+	"github.com/ravistakumar/holdfast/api"
+	"github.com/ravistakumar/holdfast/embed"
+	"github.com/ravistakumar/holdfast/engine"
+	"github.com/ravistakumar/holdfast/mcp"
 )
 
 // newServer builds the whole stack the way `holdfast serve` does, on a

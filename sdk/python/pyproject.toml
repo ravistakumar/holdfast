@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "holdfast"
+name = "holdfast-sdk"
 version = "0.1.0"
 description = "Typed client for Holdfast, the durable memory and state engine for AI agents."
 readme = "README.md"
@@ -18,8 +18,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/holdfast-db/holdfast"
-Documentation = "https://github.com/holdfast-db/holdfast/blob/main/docs/api.md"
+Homepage = "https://github.com/ravistakumar/holdfast"
+Documentation = "https://github.com/ravistakumar/holdfast/blob/main/docs/api.md"
 
 [tool.setuptools]
 packages = ["holdfast"]

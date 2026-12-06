@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/holdfast-db/holdfast/api"
-	"github.com/holdfast-db/holdfast/client"
-	"github.com/holdfast-db/holdfast/embed"
-	"github.com/holdfast-db/holdfast/engine"
-	"github.com/holdfast-db/holdfast/server"
+	"github.com/ravistakumar/holdfast/api"
+	"github.com/ravistakumar/holdfast/client"
+	"github.com/ravistakumar/holdfast/embed"
+	"github.com/ravistakumar/holdfast/engine"
+	"github.com/ravistakumar/holdfast/server"
 )
 
 // handlerTransport answers HTTP requests from a handler directly, so the

@@ -1,0 +1,27 @@
+# Holdfast has no Go dependencies (go.mod lists none, and CI keeps it that
+# way). What can go stale are the GitHub Actions the workflows use, the
+# TypeScript SDK's development tools, and the Docker base images.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /sdk/typescript
+    schedule:
+      interval: weekly
+    groups:
+      dev-dependencies:
+        dependency-type: development
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly

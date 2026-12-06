@@ -1,7 +1,7 @@
 # Holdfast needs only the Go toolchain. `make help` lists the targets.
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-MODULE_NOW := github.com/holdfast-db/holdfast
+MODULE_NOW := github.com/ravistakumar/holdfast
 
 .DEFAULT_GOAL := help
 .PHONY: help build run test lint fmt docs sdk check e2e docker clean rename-module

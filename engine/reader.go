@@ -6,7 +6,7 @@ import (
 	"errors"
 	"sync/atomic"
 
-	"github.com/holdfast-db/holdfast/internal/wal"
+	"github.com/ravistakumar/holdfast/internal/wal"
 )
 
 // Reader is a read-only view of one namespace. Created with the zero AsOf it

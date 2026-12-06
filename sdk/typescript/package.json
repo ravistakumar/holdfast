@@ -1,5 +1,5 @@
 {
-  "name": "holdfast",
+  "name": "holdfast-sdk",
   "version": "0.1.0",
   "private": true,
   "description": "Typed client for Holdfast, the durable memory and state engine for AI agents.",

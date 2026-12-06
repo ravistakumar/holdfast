@@ -19,8 +19,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/holdfast-db/holdfast/embed"
-	"github.com/holdfast-db/holdfast/engine"
+	"github.com/ravistakumar/holdfast/embed"
+	"github.com/ravistakumar/holdfast/engine"
 )
 
 func main() {

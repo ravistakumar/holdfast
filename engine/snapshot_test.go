@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/holdfast-db/holdfast/internal/wal"
+	"github.com/ravistakumar/holdfast/internal/wal"
 )
 
 // copyDir copies a directory tree, as a crash at this moment would leave it.

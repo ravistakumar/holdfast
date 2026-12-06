@@ -670,7 +670,7 @@ func (m *sdkModel) typescript() string {
 		if o.Description != "" {
 			doc += "\n\n" + strings.Join(wrapText(o.Description, 96), "\n")
 		}
-		doc += "\n\n@see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#" + o.Name
+		doc += "\n\n@see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#" + o.Name
 		tsDoc(&b, "  ", doc)
 		namespaced := "false"
 		if o.namespaced {

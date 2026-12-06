@@ -4,8 +4,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/holdfast-db/holdfast/embed"
-	"github.com/holdfast-db/holdfast/internal/wal"
+	"github.com/ravistakumar/holdfast/embed"
+	"github.com/ravistakumar/holdfast/internal/wal"
 )
 
 // SyncPolicy says when writes are forced to stable storage.

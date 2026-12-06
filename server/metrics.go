@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/holdfast-db/holdfast/api"
+	"github.com/ravistakumar/holdfast/api"
 )
 
 // Metrics counts operations and exposes them in the Prometheus text format.

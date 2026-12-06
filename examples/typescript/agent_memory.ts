@@ -12,7 +12,7 @@
 //   when you learn something memoryAdd(one self-contained statement)
 //   when a memory is wrong   memoryUpdate, never a contradicting memoryAdd
 //
-// In your own project the import is `from "holdfast"` (see sdk/typescript); here it is the copy in
+// In your own project the import is `from "holdfast-sdk"` (see sdk/typescript); here it is the copy in
 // this repository. Every operation is a method (memory_add is memoryAdd) taking the JSON
 // arguments as one object and returning a typed result: memoryAdd resolves to { memory },
 // stateGet to { document }, so the compiler catches a result read at the wrong level.

@@ -195,11 +195,11 @@ def python(code, env=None):
 
 
 def typescript(code, env=None):
-    """Type-check and run a TypeScript block in a project where `holdfast` is installed:
+    """Type-check and run a TypeScript block in a project where `holdfast-sdk` is installed:
     (exit code, stdout, stderr). The TypeScript client must have been built."""
     project = tempfile.mkdtemp(prefix="ts-block-", dir=WORK)
     os.makedirs(os.path.join(project, "node_modules"))
-    os.symlink(TS_SDK, os.path.join(project, "node_modules", "holdfast"))
+    os.symlink(TS_SDK, os.path.join(project, "node_modules", "holdfast-sdk"))
     with open(os.path.join(project, "package.json"), "w") as f:
         f.write('{"type": "module"}\n')
     with open(os.path.join(project, "main.ts"), "w") as f:

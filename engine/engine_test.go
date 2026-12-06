@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/holdfast-db/holdfast/embed"
+	"github.com/ravistakumar/holdfast/embed"
 )
 
 var ctx = context.Background()

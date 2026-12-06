@@ -25,8 +25,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/holdfast-db/holdfast/engine"
-	"github.com/holdfast-db/holdfast/internal/jsonx"
+	"github.com/ravistakumar/holdfast/engine"
+	"github.com/ravistakumar/holdfast/internal/jsonx"
 )
 
 // Client calls a Holdfast server over HTTP. The zero value is not usable; set

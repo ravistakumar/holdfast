@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/holdfast-db/holdfast/internal/textindex"
-	"github.com/holdfast-db/holdfast/internal/vector"
+	"github.com/ravistakumar/holdfast/internal/textindex"
+	"github.com/ravistakumar/holdfast/internal/vector"
 )
 
 // Log record operations. Each names the kind of image in Record.Data.

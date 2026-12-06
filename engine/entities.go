@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/holdfast-db/holdfast/internal/ulid"
+	"github.com/ravistakumar/holdfast/internal/ulid"
 )
 
 // EntityResolve asks for the entity a name refers to.

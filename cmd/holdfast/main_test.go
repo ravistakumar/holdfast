@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/holdfast-db/holdfast/api"
+	"github.com/ravistakumar/holdfast/api"
 )
 
 // result is what one command left behind.

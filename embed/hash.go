@@ -6,7 +6,7 @@ import (
 	"hash/fnv"
 	"math"
 
-	"github.com/holdfast-db/holdfast/internal/textindex"
+	"github.com/ravistakumar/holdfast/internal/textindex"
 )
 
 // DefaultHashDims is the vector size used by Hash when none is given.

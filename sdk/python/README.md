@@ -4,8 +4,11 @@ A typed client for [Holdfast](../../README.md), the durable memory and state
 engine for AI agents. Python 3.9+, standard library only.
 
 ```bash
-pip install ./sdk/python        # from a clone of the repository, until it is published
+pip install ./sdk/python        # from a clone of the repository; not on PyPI yet
 ```
+
+The distribution is called `holdfast-sdk`; the module you import is `holdfast`.
+The `holdfast` package on PyPI is an unrelated project.
 
 ```python
 from holdfast import Holdfast, HoldfastError

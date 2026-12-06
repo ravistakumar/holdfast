@@ -79,7 +79,7 @@ function errorObject(body: unknown): { code: string; message: string; details?: 
  * whose fields are those of the JSON API, and returning a typed result:
  *
  * ```ts
- * import { Holdfast } from "holdfast";
+ * import { Holdfast } from "holdfast-sdk";
  *
  * const hf = new Holdfast({ namespace: "my-agent" });
  * const { memory } = await hf.memoryAdd({ content: "Ada prefers TypeScript." });

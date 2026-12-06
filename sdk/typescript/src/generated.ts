@@ -1017,7 +1017,7 @@ export abstract class Operations {
    * first, optionally limited to one session or entity), the requested state documents, and the
    * entities those refer to, all read at one consistent point.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#context_get
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#context_get
    */
   contextGet(args: ContextGetArgs = {}): Promise<ContextGetResult> {
     return this.send("context_get", args, true) as Promise<ContextGetResult>;
@@ -1031,7 +1031,7 @@ export abstract class Operations {
    * services"), not a transcript. Link the entities it is about so it can be found through them. To
    * correct a memory, use memory_update instead of adding a contradicting one.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#memory_add
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#memory_add
    */
   memoryAdd(args: MemoryAddArgs): Promise<MemoryAddResult> {
     return this.send("memory_add", args, true) as Promise<MemoryAddResult>;
@@ -1045,7 +1045,7 @@ export abstract class Operations {
    * the newest memories are returned. Each hit carries score (ranking, comparable within one
    * response) and, when available, vector_score (cosine similarity).
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#memory_search
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#memory_search
    */
   memorySearch(args: MemorySearchArgs = {}): Promise<MemorySearchResult> {
     return this.send("memory_search", args, true) as Promise<MemorySearchResult>;
@@ -1054,7 +1054,7 @@ export abstract class Operations {
   /**
    * Fetch one memory by ID.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#memory_get
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#memory_get
    */
   memoryGet(args: MemoryGetArgs): Promise<MemoryGetResult> {
     return this.send("memory_get", args, true) as Promise<MemoryGetResult>;
@@ -1066,7 +1066,7 @@ export abstract class Operations {
    * Only the fields you pass change. Use this when a remembered fact turns out to be wrong or out of
    * date. The previous version stays reachable through time travel (as_of).
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#memory_update
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#memory_update
    */
   memoryUpdate(args: MemoryUpdateArgs): Promise<MemoryUpdateResult> {
     return this.send("memory_update", args, true) as Promise<MemoryUpdateResult>;
@@ -1078,7 +1078,7 @@ export abstract class Operations {
    * Deleting an ID that does not exist is not an error; the response says whether anything was
    * deleted.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#memory_delete
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#memory_delete
    */
   memoryDelete(args: MemoryDeleteArgs): Promise<MemoryDeleteResult> {
     return this.send("memory_delete", args, true) as Promise<MemoryDeleteResult>;
@@ -1092,7 +1092,7 @@ export abstract class Operations {
    * may be writing, pass the version you read as if_version; on version_conflict, read again and
    * retry. Use merge to change some keys of an object without resending all of it.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#state_put
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#state_put
    */
   statePut(args: StatePutArgs): Promise<StatePutResult> {
     return this.send("state_put", args, true) as Promise<StatePutResult>;
@@ -1104,7 +1104,7 @@ export abstract class Operations {
    * Fails with not_found if the key does not exist. The returned version is what to pass as
    * if_version on a following state_put.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#state_get
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#state_get
    */
   stateGet(args: StateGetArgs): Promise<StateGetResult> {
     return this.send("state_get", args, true) as Promise<StateGetResult>;
@@ -1116,7 +1116,7 @@ export abstract class Operations {
    * Narrow the listing with a key prefix or a filter on the documents' fields. Results are paged
    * with next_cursor.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#state_list
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#state_list
    */
   stateList(args: StateListArgs = {}): Promise<StateListResult> {
     return this.send("state_list", args, true) as Promise<StateListResult>;
@@ -1129,7 +1129,7 @@ export abstract class Operations {
    * deleted. The document's earlier versions are erased with it: state_history then starts at the
    * delete. They remain readable with as_of until compaction removes that part of the history.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#state_delete
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#state_delete
    */
   stateDelete(args: StateDeleteArgs): Promise<StateDeleteResult> {
     return this.send("state_delete", args, true) as Promise<StateDeleteResult>;
@@ -1141,7 +1141,7 @@ export abstract class Operations {
    * Shows how a document changed, including deletes. Only the most recent versions are listed, and
    * none from before the last delete; use as_of on state_get to read further back.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#state_history
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#state_history
    */
   stateHistory(args: StateHistoryArgs): Promise<StateHistoryResult> {
     return this.send("state_history", args, true) as Promise<StateHistoryResult>;
@@ -1155,7 +1155,7 @@ export abstract class Operations {
    * log a tool call, and parent_id to link an effect to its cause. Use event_append for what
    * happened and memory_add for what should be remembered about it.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#event_append
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#event_append
    */
   eventAppend(args: EventAppendArgs): Promise<EventAppendResult> {
     return this.send("event_append", args, true) as Promise<EventAppendResult>;
@@ -1167,7 +1167,7 @@ export abstract class Operations {
    * Filter by session, type, actor, tool, status, entity, cause or time range. Results are paged
    * with next_cursor.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#event_list
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#event_list
    */
   eventList(args: EventListArgs = {}): Promise<EventListResult> {
     return this.send("event_list", args, true) as Promise<EventListResult>;
@@ -1176,7 +1176,7 @@ export abstract class Operations {
   /**
    * Fetch one event by ID.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#event_get
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#event_get
    */
   eventGet(args: EventGetArgs): Promise<EventGetResult> {
     return this.send("event_get", args, true) as Promise<EventGetResult>;
@@ -1191,7 +1191,7 @@ export abstract class Operations {
    * silently; if a candidate is the same thing, call entity_merge. You rarely need this before
    * memory_add or event_append: both accept entities as {type, name} and resolve them the same way.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#entity_resolve
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#entity_resolve
    */
   entityResolve(args: EntityResolveArgs): Promise<EntityResolveResult> {
     return this.send("entity_resolve", args, true) as Promise<EntityResolveResult>;
@@ -1203,7 +1203,7 @@ export abstract class Operations {
    * Pass id, or both type and name. An ID that was merged into another entity returns the surviving
    * entity.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#entity_get
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#entity_get
    */
   entityGet(args: EntityGetArgs = {}): Promise<EntityGetResult> {
     return this.send("entity_get", args, true) as Promise<EntityGetResult>;
@@ -1214,7 +1214,7 @@ export abstract class Operations {
    *
    * Filter by type, or by text contained in a name or alias. Results are paged with next_cursor.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#entity_list
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#entity_list
    */
   entityList(args: EntityListArgs = {}): Promise<EntityListResult> {
     return this.send("entity_list", args, true) as Promise<EntityListResult>;
@@ -1226,7 +1226,7 @@ export abstract class Operations {
    * Only the fields you pass change. Use add_aliases when you learn another name for something you
    * already know.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#entity_update
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#entity_update
    */
   entityUpdate(args: EntityUpdateArgs): Promise<EntityUpdateResult> {
     return this.send("entity_update", args, true) as Promise<EntityUpdateResult>;
@@ -1239,7 +1239,7 @@ export abstract class Operations {
    * and event linked to the merged entity now links to the survivor, and the merged ID keeps
    * resolving to it. This cannot be undone.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#entity_merge
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#entity_merge
    */
   entityMerge(args: EntityMergeArgs): Promise<EntityMergeResult> {
     return this.send("entity_merge", args, true) as Promise<EntityMergeResult>;
@@ -1248,7 +1248,7 @@ export abstract class Operations {
   /**
    * List the namespaces that exist.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#namespace_list
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#namespace_list
    */
   namespaceList(): Promise<NamespaceListResult> {
     return this.send("namespace_list", {}, false) as Promise<NamespaceListResult>;
@@ -1257,7 +1257,7 @@ export abstract class Operations {
   /**
    * Count what a namespace holds and report its latest sequence number.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#namespace_stats
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#namespace_stats
    */
   namespaceStats(args: NamespaceStatsArgs = {}): Promise<NamespaceStatsResult> {
     return this.send("namespace_stats", args, true) as Promise<NamespaceStatsResult>;
@@ -1270,7 +1270,7 @@ export abstract class Operations {
    * without. The namespace stays usable meanwhile; memories not yet re-embedded are found by
    * keywords only.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#namespace_reembed
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#namespace_reembed
    */
   namespaceReembed(args: NamespaceReembedArgs = {}): Promise<NamespaceReembedResult> {
     return this.send("namespace_reembed", args, true) as Promise<NamespaceReembedResult>;
@@ -1285,7 +1285,7 @@ export abstract class Operations {
    * it. With the default retention, which keeps everything, it only writes a snapshot, so that the
    * next start is fast. Reads before oldest_seq fail afterwards.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#namespace_compact
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#namespace_compact
    */
   namespaceCompact(args: NamespaceCompactArgs = {}): Promise<NamespaceCompactResult> {
     return this.send("namespace_compact", args, true) as Promise<NamespaceCompactResult>;
@@ -1297,7 +1297,7 @@ export abstract class Operations {
    * Everything in the namespace is removed from disk at once, including its history. It cannot be
    * undone.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#namespace_delete
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#namespace_delete
    */
   namespaceDelete(args: NamespaceDeleteArgs): Promise<NamespaceDeleteResult> {
     return this.send("namespace_delete", args, false) as Promise<NamespaceDeleteResult>;
@@ -1312,7 +1312,7 @@ export abstract class Operations {
    * (--retain-for, --retain-records), the log starts at the oldest record kept, and after_seq before
    * it is an error naming oldest_seq.
    *
-   * @see https://github.com/holdfast-db/holdfast/blob/main/docs/api.md#log_read
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#log_read
    */
   logRead(args: LogReadArgs = {}): Promise<LogReadResult> {
     return this.send("log_read", args, true) as Promise<LogReadResult>;

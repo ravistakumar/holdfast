@@ -7,9 +7,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/holdfast-db/holdfast/internal/filter"
-	"github.com/holdfast-db/holdfast/internal/ulid"
-	"github.com/holdfast-db/holdfast/internal/vector"
+	"github.com/ravistakumar/holdfast/internal/filter"
+	"github.com/ravistakumar/holdfast/internal/ulid"
+	"github.com/ravistakumar/holdfast/internal/vector"
 )
 
 // MemoryInput describes a memory to store.

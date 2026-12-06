@@ -5,13 +5,13 @@ engine for AI agents. ESM, no runtime dependencies: it needs only a global
 `fetch`, so it runs on Node 20+, Deno, Bun, browsers and edge runtimes.
 
 ```bash
-# until it is published: build it in a clone, then install it from there
+# not on npm yet (the npm package "holdfast" is unrelated): build it in a clone, then install it from there
 (cd sdk/typescript && npm install && npm run build)
 npm install /path/to/holdfast/sdk/typescript
 ```
 
 ```typescript
-import { Holdfast, HoldfastError } from "holdfast";
+import { Holdfast, HoldfastError } from "holdfast-sdk";
 
 const hf = new Holdfast({ namespace: "my-agent" }); // url: HOLDFAST_URL, apiKey: HOLDFAST_API_KEY
 

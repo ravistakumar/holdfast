@@ -28,11 +28,11 @@ someone represents the project elsewhere.
 
 ## Reporting
 
-<!-- TODO before publishing: replace the address below with one the maintainers actually read. -->
-
-If you experience or witness behaviour that breaks this code, write to the
-maintainers at **conduct@holdfast.example**. Reports are handled
-confidentially. You will get a reply, and the reporter's identity is not
+If you experience or witness behaviour that breaks this code, tell the
+maintainers privately through GitHub's private reporting: on the repository
+page, open the **Security** tab, choose **Report a vulnerability**, and start
+the title with "Conduct:". Only the maintainers can see such a report. Reports
+are handled confidentially. You will get a reply, and the reporter's identity is not
 shared without consent.
 
 ## Enforcement
