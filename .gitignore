@@ -14,3 +14,6 @@ holdfast-data/
 .idea/
 .vscode/
 .DS_Store
+
+# Launch drafts (not part of the project)
+/LAUNCH.md
