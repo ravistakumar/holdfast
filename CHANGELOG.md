@@ -7,7 +7,9 @@ change the API; the log format stays readable by every later version.
 
 ## [Unreleased]
 
-First public release, not yet tagged.
+## [0.1.0] - unreleased
+
+The first public release.
 
 ### Added
 
@@ -16,8 +18,14 @@ First public release, not yet tagged.
   library. Each namespace is an append-only, checksummed log; everything
   else is derived from it.
 - 25 operations, defined once and served over HTTP (`/v1/<operation>`), MCP
-  (Streamable HTTP at `/mcp`, and stdio) and the CLI, with generated
-  reference documentation and typed Python and TypeScript clients.
+  (Streamable HTTP at `/mcp`, and stdio with `holdfast mcp`) and the CLI,
+  with generated reference documentation. MCP offers a small `core` tool set
+  by default; `all` and `admin` are opt-in, and `HOLDFAST_MCP_TOOLS` is the
+  ceiling for every connection.
+- Typed clients: Go (`client` package, and the `engine` package to embed
+  Holdfast in a program), Python (`holdfast-sdk`, Python 3.9+) and
+  TypeScript (`holdfast-sdk`, Node 20+ and any runtime with `fetch`), the
+  last two generated from the same operation registry as the server.
 - Hybrid search: BM25 keyword search and vector search, fused, with metadata
   filters. Pluggable embedders (a built-in hashing embedder that needs no
   network, or any OpenAI-compatible endpoint).
@@ -27,20 +35,29 @@ First public release, not yet tagged.
   stay bounded.
 - Crash recovery that cuts off only a write it can prove was never
   acknowledged, and refuses to start on any other damage.
-- API keys, an origin check against browser-based attacks, Prometheus
-  metrics and health probes.
+- Concurrent writers share one fsync (group commit). From 20,000 vectors in
+  a namespace, vector search uses a clustered index that is exact where
+  vectors cluster and on filtered searches, and approximate otherwise
+  (about 97% of the true nearest ten on unclustered data);
+  `HOLDFAST_VECTOR_INDEX=exact` turns it off.
+- A Docker image (distroless, non-root) and a Docker Compose file that
+  publishes the port to localhost only. Prebuilt binaries for Linux and
+  macOS (amd64 and arm64) with SHA-256 checksums.
+- Measured numbers, and how to reproduce them with `make bench`, in
+  docs/benchmarks.md.
 
-### Performance
+### Security
 
-- Concurrent writers share one fsync (group commit). With fsync on every
-  write, 32 concurrent writers went from about 4 ms to 0.27 ms per
-  acknowledged write on the iMac measured; a single writer is unchanged.
-- Keyword and filtered search ask the filter once per document and keep only
-  the top results in a heap: hybrid search over 50,000 memories went from
-  about 22 ms to 10 ms with identical results (6 ms at commit
-  f398be3; see docs/benchmarks.md).
-- From 20,000 vectors per namespace, vector search uses a clustered index
-  that reads only the clusters that can hold the nearest vectors. It is exact
-  where vectors cluster and on filtered searches; on unclustered data it
-  finds about 97% of the true nearest ten. `HOLDFAST_VECTOR_INDEX=exact`
-  turns it off. See ARCHITECTURE.md for how these were measured.
+- API keys (`HOLDFAST_API_KEYS`, named so that the log records who changed
+  what), compared in constant time and never logged, and accepted only from
+  the environment: a key on the command line is refused.
+- An origin check that stops web pages, including by DNS rebinding, from
+  driving a local server; Prometheus metrics and health probes.
+- Every request is bounded (body, text, document, metadata, embedding width,
+  batch, result count, `context_get` keys, filter size and nesting), and
+  slow clients are timed out.
+- The Python and TypeScript clients refuse HTTP redirects, so an API key is
+  only ever sent to the URL it was given. Credentials in an embedder URL or
+  in its error messages are removed before anything is logged.
+- Log, snapshot and filter parsers are fuzzed. SECURITY.md describes the
+  trust model, the limits, and how to report a vulnerability privately.
