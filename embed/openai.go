@@ -54,13 +54,21 @@ type OpenAI struct {
 
 // NewOpenAI returns a client for an OpenAI-compatible embeddings API.
 func NewOpenAI(cfg OpenAIConfig) (*OpenAI, error) {
-	base := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	base := strings.TrimSpace(cfg.BaseURL)
 	if base == "" {
 		base = DefaultOpenAIURL
 	}
 	if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
 		return nil, fmt.Errorf("embedder URL %q must start with http:// or https://", cfg.BaseURL)
 	}
+	endpoint, err := url.Parse(base)
+	if err != nil {
+		return nil, fmt.Errorf("embedder URL is not valid: %v", errors.Unwrap(err)) // the full error repeats the URL, credentials included
+	}
+	// The endpoint is the base path plus /embeddings. A query string some
+	// providers require (such as ?api-version=) stays on the request.
+	endpoint.Path = strings.TrimRight(endpoint.Path, "/") + "/embeddings"
+	endpoint.RawPath = ""
 	model := strings.TrimSpace(cfg.Model)
 	if model == "" {
 		model = DefaultOpenAIModel
@@ -74,8 +82,8 @@ func NewOpenAI(cfg OpenAIConfig) (*OpenAI, error) {
 		attempts = 3
 	}
 	return &OpenAI{
-		url:      base + "/embeddings",
-		shown:    showURL(base + "/embeddings"),
+		url:      endpoint.String(),
+		shown:    showURL(endpoint.String()),
 		model:    model,
 		apiKey:   cfg.APIKey,
 		dims:     cfg.Dims,

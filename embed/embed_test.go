@@ -282,3 +282,31 @@ func TestOpenAIErrorsHideCredentials(t *testing.T) {
 		})
 	}
 }
+
+// Some providers need a query parameter on every request (for example
+// ?api-version=...). The base URL's query stays a query: "/embeddings" goes
+// on the path, not after the query string.
+func TestOpenAIKeepsTheBaseURLsQuery(t *testing.T) {
+	for base, want := range map[string]string{
+		"http://embed.test/v1?api-version=2024-02-01":  "http://embed.test/v1/embeddings?api-version=2024-02-01",
+		"http://embed.test/v1/?api-version=2024-02-01": "http://embed.test/v1/embeddings?api-version=2024-02-01",
+		"http://embed.test/v1/":                        "http://embed.test/v1/embeddings",
+		"http://embed.test":                            "http://embed.test/embeddings",
+	} {
+		var got string
+		client := &http.Client{Transport: roundTripper(func(r *http.Request) (*http.Response, error) {
+			got = r.URL.String()
+			return response(200, `{"data":[{"index":0,"embedding":[1,0]}]}`), nil
+		})}
+		o, err := NewOpenAI(OpenAIConfig{BaseURL: base, HTTPClient: client})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := o.Embed(context.Background(), []string{"x"}); err != nil {
+			t.Fatalf("%s: %v", base, err)
+		}
+		if got != want {
+			t.Errorf("base %s: requested %s, want %s", base, got, want)
+		}
+	}
+}
