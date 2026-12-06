@@ -237,7 +237,8 @@ horizontally scaled and managed service.
 
 For a sense of scale, on a laptop (Apple M4) with the built-in embedder: a
 hybrid search over 10,000 memories takes about 2.4 ms, a state read under a
-microsecond, and a write about 40 µs plus the disk flush. The benchmarks are
+microsecond, and a write about 40 µs plus the disk flush, which concurrent
+writers share. The benchmarks are
 in [`engine/bench_test.go`](engine/bench_test.go); run them on your hardware.
 
 ## Running it

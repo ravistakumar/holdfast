@@ -80,8 +80,8 @@ func (n *Namespace) PutState(ctx context.Context, in StatePut) (*StateDoc, error
 	if err != nil {
 		return nil, err
 	}
-	ns.wmu.Lock()
-	defer ns.wmu.Unlock()
+	w := ns.lockWrites()
+	defer w.unlock()
 	b, err := ns.begin(ctx)
 	if err != nil {
 		return nil, err
@@ -123,6 +123,9 @@ func (n *Namespace) PutState(ctx context.Context, in StatePut) (*StateDoc, error
 		return nil, err
 	}
 	out := *ns.st.current(coll, in.Key)
+	if err := w.durable(); err != nil {
+		return nil, err
+	}
 	return &out, nil
 }
 
@@ -147,8 +150,8 @@ func (n *Namespace) DeleteState(ctx context.Context, collection, key string, ifV
 		}
 		return false, nil
 	}
-	ns.wmu.Lock()
-	defer ns.wmu.Unlock()
+	w := ns.lockWrites()
+	defer w.unlock()
 	b, err := ns.begin(ctx)
 	if err != nil {
 		return false, err
@@ -174,7 +177,10 @@ func (n *Namespace) DeleteState(ctx context.Context, collection, key string, ifV
 	if err := b.add(OpStateDelete, tomb); err != nil {
 		return false, err
 	}
-	return true, b.commit()
+	if err := b.commit(); err != nil {
+		return false, err
+	}
+	return true, w.durable()
 }
 
 // GetState returns the current version of a state document.

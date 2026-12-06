@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math/rand"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/holdfast-db/holdfast/embed"
@@ -75,6 +77,34 @@ func BenchmarkAddMemory(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
+		})
+	}
+}
+
+// BenchmarkAddMemoryConcurrent is many agents writing to one namespace at
+// once, each waiting for its own acknowledgement. With fsync=always this is
+// the case group commit is for: ns/op is the cost per acknowledged write.
+func BenchmarkAddMemoryConcurrent(b *testing.B) {
+	for _, writers := range []int{1, 8, 32} {
+		b.Run(fmt.Sprintf("fsync=always/writers=%d", writers), func(b *testing.B) {
+			ns := benchEngine(b, SyncAlways).Namespace("bench")
+			var next atomic.Int64
+			var wg sync.WaitGroup
+			b.ResetTimer()
+			for w := 0; w < writers; w++ {
+				wg.Add(1)
+				go func(seed int64) {
+					defer wg.Done()
+					r := rand.New(rand.NewSource(seed))
+					for next.Add(1) <= int64(b.N) {
+						if _, err := ns.AddMemory(ctx, MemoryInput{Content: benchText(r, 20)}); err != nil {
+							b.Error(err)
+							return
+						}
+					}
+				}(int64(w))
+			}
+			wg.Wait()
 		})
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -947,5 +948,191 @@ func TestEmpty(t *testing.T) {
 	}
 	if Empty(dir) {
 		t.Fatal("a log with a record is empty")
+	}
+}
+
+// frameKinds returns the kind of every frame in the last segment.
+func frameKinds(t *testing.T, dir string) []uint32 {
+	t.Helper()
+	f, err := os.Open(lastSegment(t, dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	info, _ := f.Stat()
+	var kinds []uint32
+	if _, _, err := scanFrames(f, headerSize, info.Size(), func(_ int64, kind uint32) { kinds = append(kinds, kind) }); err != nil {
+		t.Fatal(err)
+	}
+	return kinds
+}
+
+// Group commit must not weaken recovery: the first batch of every group is
+// written after the previous flush finished, so it vouches for everything
+// before it. Damage in an acknowledged group that is not the last one is
+// therefore refused as corruption, never cut off as a torn write.
+func TestEveryGroupVouchesForTheOnesBefore(t *testing.T) {
+	dir := t.TempDir()
+	l := mustOpen(t, dir, Options{})
+	group := func(batches ...[]byte) {
+		t.Helper()
+		var last uint64
+		for _, b := range batches {
+			first, err := l.Enqueue(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			last = first + 1
+		}
+		if err := l.SyncTo(last); err != nil {
+			t.Fatal(err)
+		}
+	}
+	group(record(0))
+	group(record(1), record(2), record(3))
+	group(record(4))
+	l.Close()
+	if got, want := fmt.Sprint(frameKinds(t, dir)), fmt.Sprint([]uint32{kindDurable, kindDurable, kindFirst, kindFirst, kindDurable}); got != want {
+		t.Fatalf("frame kinds = %s, want %s", got, want)
+	}
+
+	path := lastSegment(t, dir)
+	offs := frameOffsets(t, path)
+	intact, _ := os.ReadFile(path)
+	flipBit(t, path, offs[2]+frameHeaderSize) // inside the middle group
+	if _, err := Open(dir, Options{}); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("damage in an acknowledged group: Open error = %v, want ErrCorrupt", err)
+	}
+
+	// Damage in the last group is indistinguishable from a torn write.
+	os.WriteFile(path, intact, 0o644)
+	flipBit(t, path, offs[4]+frameHeaderSize)
+	l = mustOpen(t, dir, Options{})
+	checkRecords(t, readAll(t, l), 4)
+}
+
+// Writers that arrive while a flush is in progress are all covered by the
+// next one: N concurrent writers cost two fsyncs, not N.
+func TestConcurrentWritersShareAFlush(t *testing.T) {
+	dir := t.TempDir()
+	l := mustOpen(t, dir, Options{})
+	var syncs int
+	var mu sync.Mutex
+	release := make(chan struct{})
+	beforeGroupSync = func() {
+		mu.Lock()
+		syncs++
+		first := syncs == 1
+		mu.Unlock()
+		if first {
+			<-release // hold the first flush open while the others queue up
+		}
+	}
+	defer func() { beforeGroupSync = nil }()
+
+	const writers = 16
+	errs := make(chan error, writers)
+	if _, err := l.Enqueue(record(0)); err != nil {
+		t.Fatal(err)
+	}
+	go func() { errs <- l.SyncTo(1) }()
+	for !l.waitingLeader() {
+		runtime.Gosched()
+	}
+	for i := 1; i < writers; i++ {
+		go func() {
+			first, err := l.Enqueue(record(i))
+			if err == nil {
+				err = l.SyncTo(first + 1)
+			}
+			errs <- err
+		}()
+	}
+	for l.Len() < writers {
+		runtime.Gosched()
+	}
+	close(release)
+	for i := 0; i < writers; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if syncs != 2 {
+		t.Fatalf("%d writers took %d fsyncs, want 2", writers, syncs)
+	}
+	got := readAll(t, l)
+	if len(got) != writers {
+		t.Fatalf("read %d records, want %d", len(got), writers)
+	}
+	// The second group arrived while the first was being flushed, but was
+	// written only after it: its first frame vouches for the first group.
+	l.Close()
+	if kinds := frameKinds(t, dir); kinds[0] != kindDurable || kinds[1] != kindDurable {
+		t.Fatalf("frame kinds = %v; both groups should start with a vouching frame", kinds)
+	}
+}
+
+// Queued records are part of the log for readers before they are flushed.
+func TestQueuedRecordsAreReadable(t *testing.T) {
+	l := mustOpen(t, t.TempDir(), Options{})
+	appendN(t, l, 0, 3)
+	for i := 3; i < 6; i++ {
+		if _, err := l.Enqueue(record(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l.Len() != 6 {
+		t.Fatalf("Len = %d, want 6", l.Len())
+	}
+	if _, _, err := l.Frame(5, -1); err != nil {
+		t.Fatalf("Frame of a queued record: %v", err)
+	}
+	checkRecords(t, readAll(t, l), 6)
+	if err := l.SyncTo(6); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Many writers at once, with segments rotating under them: every record lands
+// once, in index order, and survives a reopen.
+func TestGroupCommitUnderLoad(t *testing.T) {
+	dir := t.TempDir()
+	l := mustOpen(t, dir, Options{SegmentSize: 4 << 10})
+	const writers, each = 12, 40
+	var wg sync.WaitGroup
+	got := make([][]uint64, writers)
+	for w := 0; w < writers; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			for i := 0; i < each; i++ {
+				p := []byte(fmt.Sprintf("w%02d-%03d", w, i))
+				first, err := l.Enqueue(p, p)
+				if err == nil {
+					err = l.SyncTo(first + 2)
+				}
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				got[w] = append(got[w], first)
+			}
+		}(w)
+	}
+	wg.Wait()
+	l.Close()
+	l = mustOpen(t, dir, Options{SegmentSize: 4 << 10})
+	if l.Len() != writers*each*2 || l.Segments() < 3 {
+		t.Fatalf("Len %d, segments %d", l.Len(), l.Segments())
+	}
+	byIndex := map[uint64]string{}
+	l.Read(0, int(l.Len()), func(i uint64, p []byte) error { byIndex[i] = string(p); return nil })
+	for w := range got {
+		for i, first := range got[w] {
+			want := fmt.Sprintf("w%02d-%03d", w, i)
+			if byIndex[first] != want || byIndex[first+1] != want {
+				t.Fatalf("records %d,%d = %q,%q, want %q", first, first+1, byIndex[first], byIndex[first+1], want)
+			}
+		}
 	}
 }

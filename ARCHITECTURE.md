@@ -54,11 +54,34 @@ record's frame notes whether it was written when everything before it was
 known to be flushed. A bad record followed by an intact record of that kind
 cannot be an interrupted write, so the namespace refuses to open and says
 where the damage is and how to restore or truncate; nothing is modified. With
-`fsync=always` every write is flushed, so this covers every acknowledged write
-except those in the final batch. With `interval` or `never` there are fewer
+`fsync=always` every group of writes is flushed before the next group is
+written (see "Group commit" below), so this covers every acknowledged write
+except those in the final group. With `interval` or `never` there are fewer
 flush points, or none, and recovery falls back to cutting at the first bad
 record after the last one. Bytes that recovery does cut are first copied to a
 `.torn` file beside the log.
+
+**Group commit.** With `fsync=always` a write is acknowledged only once it
+is on disk, but concurrent writers share the flush. A writer stages its
+records under the namespace's write lock, hands them to the log's queue,
+applies them to the in-memory state, releases the lock, and then waits for a
+flush that covers them. The first waiter to find no flush running becomes
+the leader: it writes everything queued with one write call and flushes it
+with one fsync, then wakes the others; writers that arrived meanwhile queue
+behind it and are covered by the next flush. One writer still pays one flush
+per write; 32 concurrent writers pay about one fifteenth of that each (see
+Numbers). A group is written only after the previous flush has finished, so
+its first record can always vouch for everything before it, as above.
+
+The price is a short window in which a write is readable but not yet
+durable: from the moment it is applied until its flush completes (a few
+milliseconds). An acknowledged write is never lost. A write that another
+reader already saw can be lost if the machine crashes inside that window,
+but its writer was never told it succeeded and will retry. If a flush fails,
+the namespace stops taking writes until a restart, because what it serves may
+then include writes the log does not hold; the restart replays what the log
+really holds. This is the same trade as MongoDB's default `local` read
+concern.
 
 **What it costs.** Live data must fit in memory. Opening a namespace costs
 what it holds now plus the records written since its last snapshot (below),
@@ -380,11 +403,13 @@ Stated plainly, so that nobody finds them the hard way:
   created or deleted. A single call that writes several records (a memory
   together with a newly created entity) is durable as a prefix: after a crash
   you may find the entity without the memory, never the reverse, and never a
-  half-written record.
+  half-written record. A write is readable a few milliseconds before it is
+  durable (see "Group commit"): a crash in that window can take away a write
+  that readers saw but whose writer was never acknowledged.
 - **Damage is detected, not repaired.** See "Telling a crash from damage"
   above. There is no repair command: the error says what to do, and doing it
-  is manual. Damage inside the very last batch of a log cannot be told from an
-  interrupted write and is cut off.
+  is manual. Damage inside the very last group of writes of a log cannot be
+  told from an interrupted write and is cut off.
 - **History is kept forever by default.** Snapshots bound startup time
   always, but logs only shrink when retention is set (`--retain-for`,
   `--retain-records`). Retention is one setting for the whole server, not
@@ -404,10 +429,12 @@ Stated plainly, so that nobody finds them the hard way:
   up with the log.
 - **Memory.** A namespace in use is fully in memory, including its vectors
   (4 bytes per dimension per memory). Idle namespaces are not yet unloaded.
-- **Throughput.** Writes to one namespace are serialized, and each waits for
-  its own disk flush (about 4 ms on the laptop used for the measurements
-  above; server-grade SSDs are usually much faster). Group commit is a known
-  improvement. Different namespaces write in parallel.
+- **Throughput.** Writes to one namespace are staged one at a time, and a
+  single writer waits for a disk flush per write (about 4 ms on the laptop
+  used for the measurements above; server-grade SSDs are usually much
+  faster). Concurrent writers share flushes (group commit), and different
+  namespaces write in parallel. A client with many records to write at once
+  should still send them in one call.
 - **Filters are scans.** Metadata filters and state filters are evaluated per
   record; there are no secondary indexes.
 - **Similar-name lookups are scans.** `entity_resolve` of a name that does not
@@ -437,7 +464,8 @@ are a sanity check, not a benchmark suite; run them on your own hardware.
 | Operation | Time |
 |---|---|
 | `memory_add`, without the disk flush | 41 µs |
-| `memory_add`, with `fsync=always` | 4 ms (the flush) |
+| `memory_add`, with `fsync=always`, one writer | 4 ms (the flush) |
+| `memory_add`, with `fsync=always`, 8 / 32 concurrent writers | 0.97 ms / 0.27 ms per write |
 | `state_put` / `state_get`, without the disk flush | 15 µs / 0.3 µs |
 | `event_append`, without the disk flush | 12 µs |
 | `memory_search` hybrid over 1,000 / 10,000 / 50,000 memories | 0.24 ms / 2.4 ms / 13 ms |

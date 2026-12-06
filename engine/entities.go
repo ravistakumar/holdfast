@@ -331,8 +331,8 @@ func (n *Namespace) ResolveEntity(ctx context.Context, in EntityResolve) (*Entit
 		return found, nil
 	}
 
-	ns.wmu.Lock()
-	defer ns.wmu.Unlock()
+	w := ns.lockWrites()
+	defer w.unlock()
 	b, err := ns.begin(ctx)
 	if err != nil {
 		return nil, err
@@ -360,6 +360,9 @@ func (n *Namespace) ResolveEntity(ctx context.Context, in EntityResolve) (*Entit
 		return nil, err
 	}
 	created := *ns.st.ents[ent.ID]
+	if err := w.durable(); err != nil {
+		return nil, err
+	}
 	return &EntityResolution{Entity: &created, Created: true, Candidates: cands}, nil
 }
 
@@ -377,8 +380,8 @@ func (n *Namespace) UpdateEntity(ctx context.Context, p EntityPatch) (*Entity, e
 	if ns == nil {
 		return nil, notFound
 	}
-	ns.wmu.Lock()
-	defer ns.wmu.Unlock()
+	w := ns.lockWrites()
+	defer w.unlock()
 	b, err := ns.begin(ctx)
 	if err != nil {
 		return nil, err
@@ -432,6 +435,9 @@ func (n *Namespace) UpdateEntity(ctx context.Context, p EntityPatch) (*Entity, e
 		return nil, err
 	}
 	out := *ns.st.ents[next.ID]
+	if err := w.durable(); err != nil {
+		return nil, err
+	}
 	return &out, nil
 }
 
@@ -454,8 +460,8 @@ func (n *Namespace) MergeEntities(ctx context.Context, fromID, intoID string) (*
 	if ns == nil {
 		return nil, Errorf(CodeNotFound, "entity %q does not exist", fromID)
 	}
-	ns.wmu.Lock()
-	defer ns.wmu.Unlock()
+	w := ns.lockWrites()
+	defer w.unlock()
 	b, err := ns.begin(ctx)
 	if err != nil {
 		return nil, err
@@ -528,6 +534,9 @@ func (n *Namespace) MergeEntities(ctx context.Context, fromID, intoID string) (*
 		return nil, err
 	}
 	res.Entity = *ns.st.ents[next.ID]
+	if err := w.durable(); err != nil {
+		return nil, err
+	}
 	return res, nil
 }
 

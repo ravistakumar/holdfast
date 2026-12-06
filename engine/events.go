@@ -116,8 +116,8 @@ func (n *Namespace) AppendEvents(ctx context.Context, inputs []EventInput) ([]Ev
 	if err != nil {
 		return nil, err
 	}
-	ns.wmu.Lock()
-	defer ns.wmu.Unlock()
+	w := ns.lockWrites()
+	defer w.unlock()
 	b, err := ns.begin(ctx)
 	if err != nil {
 		return nil, err
@@ -156,6 +156,9 @@ func (n *Namespace) AppendEvents(ctx context.Context, inputs []EventInput) ([]Ev
 	out := make([]Event, len(ids))
 	for i, id := range ids {
 		out[i] = ns.st.eventOut(ns.st.eventByID[id])
+	}
+	if err := w.durable(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

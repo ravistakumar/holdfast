@@ -54,6 +54,7 @@ scripts/e2e.py    end-to-end check of the built binary and of the documentation'
 - **Add an operation:** entry in `api/ops.go` (write `Summary`/`Description`/`desc` for a model reading a tool list) → engine method if needed → `make docs` → tests in `engine/` and `api/`.
 - **Add a field to an operation:** add it to the Go type with `json:"name,omitempty"` and a `desc` tag → `make docs`. A field without `omitempty` is *required*.
 - **Add a log record type:** new `Op...` constant and image type in `engine/state.go`, a case in `decodeImage` (everything that can be checked without the state) and one in `applyImage` (check before changing anything), and extend `workload` in `engine/engine_test.go` so the replay-equivalence test covers it.
+- **Write to a namespace:** `w := ns.lockWrites(); defer w.unlock()`, then `begin`, `add`, `commit`, build the answer from `ns.st`, and end with `w.durable()`. It releases the lock before waiting for the flush, which is what lets concurrent writers share one fsync; never report a write as done before it returns nil.
 - **Return an error:** `engine.Errorf(engine.CodeX, "what was wrong and how to fix it")`. Use the existing codes; they map to HTTP statuses in `api.HTTPStatus`.
 
 ## Testing conventions

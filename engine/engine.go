@@ -55,8 +55,14 @@ type namespace struct {
 	log  *wal.Log
 
 	// wmu serializes writers. A writer holds it from staging through apply,
-	// so it may read st without mu: nothing else changes st.
+	// so it may read st without mu: nothing else changes st. It is released
+	// before the writer waits for its records to be flushed, so that the
+	// next writers can queue theirs behind it and share the fsync (see
+	// writeLock).
 	wmu sync.Mutex
+	// enqueued is the log position one past the last record handed to the
+	// log. Guarded by wmu.
+	enqueued uint64
 	// mu guards st against readers. Writers take it only for the brief apply
 	// step, never across the fsync, so reads are not blocked by disk I/O.
 	mu sync.RWMutex
@@ -633,9 +639,13 @@ func (b *batch) add(op string, image any) error {
 	return nil
 }
 
-// commit makes the staged records durable and then applies them. What is
+// commit hands the staged records to the log and applies them. What is
 // applied was decoded from the very bytes that are logged, by the code replay
-// uses after a restart. The caller must hold n.wmu.
+// uses after a restart. The caller must hold n.wmu, and must not report the
+// write as done until writeLock.durable (or namespace.flushed) has returned
+// nil: the records are visible to readers from here on, but only durable
+// once the log has flushed them, together with those of any writers queued
+// alongside.
 func (b *batch) commit() error {
 	if len(b.staged) == 0 {
 		return nil
@@ -645,7 +655,7 @@ func (b *batch) commit() error {
 	for i := range b.staged {
 		payloads[i] = b.staged[i].payload
 	}
-	first, err := n.log.Append(payloads...)
+	first, err := n.log.Enqueue(payloads...)
 	if err != nil {
 		// The log refuses further appends after a failed write, because what
 		// reached the disk is unknown until it is reopened and validated.
@@ -658,6 +668,7 @@ func (b *batch) commit() error {
 		n.broken = Errorf(CodeInternal, "namespace %q: log position %d does not match state sequence %d", n.name, first, n.st.seq)
 		return n.broken
 	}
+	n.enqueued = first + uint64(len(payloads))
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	for i := range b.staged {
@@ -672,6 +683,67 @@ func (b *batch) commit() error {
 	}
 	n.maybeSnapshot()
 	return nil
+}
+
+// writeLock is a writer's hold on a namespace. Writers take it, stage and
+// commit, build their answer from the state, and then call durable, which
+// lets the next writer in before waiting for the flush. That is what lets
+// concurrent writes share one fsync instead of each paying for its own.
+type writeLock struct {
+	n    *namespace
+	held bool
+}
+
+// lockWrites takes the namespace's write lock. Pair it with a deferred
+// unlock; the success path ends with durable.
+func (n *namespace) lockWrites() writeLock {
+	n.wmu.Lock()
+	return writeLock{n: n, held: true}
+}
+
+// unlock releases the write lock if it is still held.
+func (w *writeLock) unlock() {
+	if w.held {
+		w.held = false
+		w.n.wmu.Unlock()
+	}
+}
+
+// durable releases the write lock and returns once everything committed
+// under it is on stable storage.
+func (w *writeLock) durable() error {
+	upto := w.n.enqueued
+	w.unlock()
+	return w.n.waitDurable(upto)
+}
+
+// flushed returns once every record committed so far is on stable storage,
+// for writers that commit under a lock they manage themselves. The caller
+// must not hold n.wmu.
+func (n *namespace) flushed() error {
+	n.wmu.Lock()
+	upto := n.enqueued
+	n.wmu.Unlock()
+	return n.waitDurable(upto)
+}
+
+// waitDurable waits for the log to flush every record below upto. If the
+// flush fails, the records may be lost although readers have seen them, so
+// the namespace stops taking writes until a restart replays what the log
+// really holds.
+func (n *namespace) waitDurable(upto uint64) error {
+	err := n.log.SyncTo(upto)
+	if err == nil {
+		return nil
+	}
+	n.wmu.Lock()
+	defer n.wmu.Unlock()
+	if n.broken == nil {
+		n.broken = Errorf(CodeUnavailable,
+			"namespace %q is read-only until restart: flushing its log failed (%v), so its latest writes may not have been stored", n.name, err)
+		n.eng.log.Error("log flush failed; namespace is now read-only", "namespace", n.name, "error", err)
+	}
+	return n.broken
 }
 
 // --- time travel ------------------------------------------------------------

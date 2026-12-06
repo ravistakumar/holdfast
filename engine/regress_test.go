@@ -609,3 +609,83 @@ func TestNamespaceNamesAreSafeOnEveryFilesystem(t *testing.T) {
 		}
 	}
 }
+
+// Group commit: concurrent writers under fsync=always share flushes, and
+// every write that was acknowledged is there after a restart, whatever kind
+// of write it was.
+func TestConcurrentAcknowledgedWritesSurviveRestart(t *testing.T) {
+	dir := t.TempDir()
+	opts := testOptions(dir)
+	opts.Sync = SyncAlways
+	e := open(t, opts)
+	ns := e.Namespace("agent")
+	const writers, each = 8, 15
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	acked := map[string]string{} // what each acknowledged write left behind
+	for w := 0; w < writers; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			for i := 0; i < each; i++ {
+				key := fmt.Sprintf("w%d-%d", w, i)
+				var got string
+				switch i % 3 {
+				case 0:
+					m, err := ns.AddMemory(ctx, MemoryInput{Content: "note " + key})
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					got = "memory " + m.ID
+				case 1:
+					if _, err := ns.PutState(ctx, StatePut{Key: key, Value: json.RawMessage(`1`)}); err != nil {
+						t.Error(err)
+						return
+					}
+					got = "state " + key
+				default:
+					evs, err := ns.AppendEvents(ctx, []EventInput{{Type: "tool.call", Tool: key}})
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					got = "event " + evs[0].ID
+				}
+				mu.Lock()
+				acked[key] = got
+				mu.Unlock()
+			}
+		}(w)
+	}
+	wg.Wait()
+	live := dump(t, ns)
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	e = open(t, opts)
+	ns = e.Namespace("agent")
+	if replayed := dump(t, ns); replayed != live {
+		t.Fatalf("state after restart differs from live state")
+	}
+	r := must(ns.Read(AsOf{}))(t)
+	for key, what := range acked {
+		kind, id, _ := strings.Cut(what, " ")
+		var err error
+		switch kind {
+		case "memory":
+			_, err = r.GetMemory(id, false)
+		case "state":
+			_, err = r.GetState("", id)
+		case "event":
+			_, err = r.GetEvent(id)
+		}
+		if err != nil {
+			t.Fatalf("acknowledged write %s (%s) is missing after restart: %v", key, what, err)
+		}
+	}
+	if n := len(acked); n != writers*each {
+		t.Fatalf("%d writes acknowledged, want %d", n, writers*each)
+	}
+}

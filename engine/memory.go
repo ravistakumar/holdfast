@@ -271,8 +271,8 @@ func (n *Namespace) AddMemories(ctx context.Context, inputs []MemoryInput) ([]Me
 		}
 	}
 
-	ns.wmu.Lock()
-	defer ns.wmu.Unlock()
+	w := ns.lockWrites()
+	defer w.unlock()
 	b, err := ns.begin(ctx)
 	if err != nil {
 		return nil, err
@@ -316,6 +316,9 @@ func (n *Namespace) AddMemories(ctx context.Context, inputs []MemoryInput) ([]Me
 	out := make([]Memory, len(ids))
 	for i, id := range ids {
 		out[i] = ns.st.memoryOut(ns.st.mems[id], false)
+	}
+	if err := w.durable(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -394,8 +397,8 @@ func (n *Namespace) UpdateMemory(ctx context.Context, p MemoryPatch) (*Memory, e
 		}
 	}
 
-	ns.wmu.Lock()
-	defer ns.wmu.Unlock()
+	w := ns.lockWrites()
+	defer w.unlock()
 	b, err := ns.begin(ctx)
 	if err != nil {
 		return nil, err
@@ -447,6 +450,9 @@ func (n *Namespace) UpdateMemory(ctx context.Context, p MemoryPatch) (*Memory, e
 		return nil, err
 	}
 	out := ns.st.memoryOut(ns.st.mems[p.ID], false)
+	if err := w.durable(); err != nil {
+		return nil, err
+	}
 	return &out, nil
 }
 
@@ -461,8 +467,8 @@ func (n *Namespace) DeleteMemory(ctx context.Context, id string) (bool, error) {
 	if err != nil || ns == nil {
 		return false, err
 	}
-	ns.wmu.Lock()
-	defer ns.wmu.Unlock()
+	w := ns.lockWrites()
+	defer w.unlock()
 	b, err := ns.begin(ctx)
 	if err != nil {
 		return false, err
@@ -473,7 +479,10 @@ func (n *Namespace) DeleteMemory(ctx context.Context, id string) (bool, error) {
 	if err := b.add(OpMemoryDelete, idImage{ID: id}); err != nil {
 		return false, err
 	}
-	return true, b.commit()
+	if err := b.commit(); err != nil {
+		return false, err
+	}
+	return true, w.durable()
 }
 
 // GetMemory returns one memory by ID.
@@ -885,6 +894,9 @@ func (n *Namespace) Reembed(ctx context.Context) (*ReembedResult, error) {
 	for pass := 1; ; pass++ {
 		written, left, err := e.reembedPass(ctx, ns, pass > reembedPatientPasses)
 		res.Reembedded += written
+		if ferr := ns.flushed(); err == nil {
+			err = ferr
+		}
 		if err != nil {
 			return res, err
 		}

@@ -25,17 +25,20 @@
 // Durability contract:
 //
 //   - Append returns only after the bytes are written and, under SyncAlways,
-//     fsynced. A batch is ordered and prefix-durable, not atomic: after a crash
-//     the log holds some prefix of the batch.
+//     fsynced. Enqueue and SyncTo split that in two so that concurrent
+//     writers share one fsync (group commit): a record is durable once a
+//     SyncTo covering it has returned nil. A batch is ordered and
+//     prefix-durable, not atomic: after a crash the log holds some prefix of
+//     the batch, and of the batches queued after it.
 //   - On open, a damaged record in the last segment is treated as a write that
 //     a crash interrupted only if nothing after it proves otherwise. The proof
 //     is an intact record that was written once everything before it had been
-//     flushed: under SyncAlways that is every batch, so damage to a record
-//     that was ever acknowledged is recognized as such unless it is in the
-//     very last batch. An interrupted write is copied aside and the segment is
-//     truncated to the last intact record before it. Any other damage is
-//     reported as ErrCorrupt and nothing is modified: recovery never discards
-//     records that were safely stored.
+//     flushed: under SyncAlways that is the first batch of every group, so
+//     damage to a record that was ever acknowledged is recognized as such
+//     unless it is in the very last group. An interrupted write is copied
+//     aside and the segment is truncated to the last intact record before it.
+//     Any other damage is reported as ErrCorrupt and nothing is modified:
+//     recovery never discards records that were safely stored.
 //   - After any write or sync error the log fails closed (ErrFailed) until it
 //     is reopened, because the state of the file is no longer known.
 package wal
@@ -286,6 +289,13 @@ type Log struct {
 	failed   error
 	closed   bool
 
+	// Group commit (SyncAlways only): see Enqueue and SyncTo.
+	pending  []pendingBatch // accepted, not yet written; indexes follow count
+	queued   uint64         // records in pending
+	synced   uint64         // index one past the last record known to be flushed
+	flushing bool           // a leader is writing or fsyncing; the file is its
+	idle     *sync.Cond     // on mu; signalled when flushing ends
+
 	stop chan struct{} // closes to stop the background syncer
 	done chan struct{} // closed when the background syncer has exited
 }
@@ -308,6 +318,7 @@ func Open(dir string, opts Options) (*Log, error) {
 	}
 
 	l := &Log{dir: dir, opts: opts}
+	l.idle = sync.NewCond(&l.mu)
 	if len(files) > 0 {
 		l.count = files[0].first // the log may start after record 0: see DropBefore
 	}
@@ -364,6 +375,7 @@ func Open(dir string, opts Options) (*Log, error) {
 		}
 	}
 
+	l.synced = l.count // under SyncAlways flushed above; otherwise unused
 	if opts.Sync == SyncInterval {
 		l.stop = make(chan struct{})
 		l.done = make(chan struct{})
@@ -784,9 +796,23 @@ func syncDir(dir string) error {
 }
 
 // Append writes the payloads as consecutive records and returns the index of
-// the first one. The batch is written with a single write call and, under
-// SyncAlways, a single fsync.
+// the first one once they are written and, under SyncAlways, flushed. It is
+// Enqueue followed by SyncTo.
 func (l *Log) Append(payloads ...[]byte) (uint64, error) {
+	first, err := l.Enqueue(payloads...)
+	if err != nil {
+		return 0, err
+	}
+	return first, l.SyncTo(first + uint64(len(payloads)))
+}
+
+// Enqueue accepts the payloads as the next consecutive records and returns
+// the index of the first one. Under SyncInterval and SyncNever they are
+// written before it returns. Under SyncAlways they are queued, and the next
+// SyncTo writes everything queued with one write call and flushes it with one
+// fsync: that is group commit. Records are not durable until SyncTo covering
+// them has returned nil. The caller must not modify the payloads afterwards.
+func (l *Log) Enqueue(payloads ...[]byte) (uint64, error) {
 	total := 0
 	for _, p := range payloads {
 		switch {
@@ -806,15 +832,156 @@ func (l *Log) Append(payloads ...[]byte) (uint64, error) {
 	if l.failed != nil {
 		return 0, fmt.Errorf("%w: %v", ErrFailed, l.failed)
 	}
+	first := l.count + l.queued
 	if len(payloads) == 0 {
-		return l.count, nil
+		return first, nil
 	}
+	b := pendingBatch{payloads: payloads, total: total}
+	if l.opts.Sync != SyncAlways {
+		if err := l.writeLocked(b); err != nil {
+			return 0, err
+		}
+		return first, nil
+	}
+	l.pending = append(l.pending, b)
+	l.queued += uint64(len(payloads))
+	return first, nil
+}
 
+// beforeGroupSync, when set by a test, runs before each group fsync, outside
+// the lock.
+var beforeGroupSync func()
+
+// pendingBatch is a batch accepted by Enqueue and not yet written.
+type pendingBatch struct {
+	payloads [][]byte
+	total    int // bytes the batch takes in the file, frame headers included
+}
+
+// SyncTo returns once every record with an index below upto is on stable
+// storage. Under SyncInterval and SyncNever it returns at once.
+//
+// Callers that arrive while a flush is in progress wait for it, and the first
+// of them to find the log idle becomes the leader: it writes out everything
+// queued by then and fsyncs once for all of them. A batch written by a leader
+// is written only after the previous flush has finished, so the first frame
+// of every group can vouch for everything before it (see the durability
+// contract above): what recovery cannot tell from a torn write is at most the
+// last group, as before group commit it was the last batch.
+func (l *Log) SyncTo(upto uint64) error {
+	if l.opts.Sync != SyncAlways {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for {
+		if l.synced >= upto {
+			return nil
+		}
+		if l.failed != nil {
+			return fmt.Errorf("%w: %v", ErrFailed, l.failed)
+		}
+		if l.closed {
+			return ErrClosed
+		}
+		if !l.flushing {
+			break
+		}
+		l.idle.Wait()
+	}
+	return l.flushLocked()
+}
+
+// flushLocked writes out what is queued and fsyncs the active segment. The
+// caller holds l.mu and no flush is in progress. The lock is released during
+// the fsync so that Enqueue keeps accepting the next group meanwhile; nothing
+// else writes to, rotates or closes the file until flushing is cleared.
+func (l *Log) flushLocked() error {
+	l.flushing = true
+	defer func() {
+		l.flushing = false
+		l.idle.Broadcast()
+	}()
+	if err := l.writePendingLocked(); err != nil {
+		return err
+	}
+	if !l.dirty {
+		l.synced = l.count
+		return nil
+	}
+	f, target := l.active, l.count
+	l.mu.Unlock()
+	if beforeGroupSync != nil {
+		beforeGroupSync()
+	}
+	err := f.Sync()
+	l.mu.Lock()
+	if err != nil {
+		// After a failed fsync the kernel may have dropped the dirty pages,
+		// so retrying would report success for data that is gone.
+		if l.failed == nil {
+			l.failed = err
+		}
+		return fmt.Errorf("wal: sync: %w", err)
+	}
+	l.synced = max(l.synced, target)
+	if l.count == target { // nothing was written while the lock was released
+		l.dirty = false
+		l.settled = true
+	}
+	return nil
+}
+
+// waitingLeader reports whether a flush is in progress. For tests.
+func (l *Log) waitingLeader() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.flushing
+}
+
+// quiesceLocked waits until no flush is in progress and writes out what is
+// queued, so that the file holds every accepted record. Readers of the file
+// and anything that rotates or closes it call it first. The caller holds l.mu.
+func (l *Log) quiesceLocked() error {
+	for l.flushing {
+		l.idle.Wait()
+	}
+	if l.closed {
+		return ErrClosed
+	}
+	return l.writePendingLocked()
+}
+
+// writePendingLocked writes the queued batches to the file, in order.
+func (l *Log) writePendingLocked() error {
+	if l.failed != nil {
+		if len(l.pending) > 0 {
+			return fmt.Errorf("%w: %v", ErrFailed, l.failed)
+		}
+		return nil
+	}
+	for len(l.pending) > 0 {
+		b := l.pending[0]
+		if err := l.writeLocked(b); err != nil {
+			l.pending, l.queued = nil, 0
+			return err
+		}
+		l.pending[0] = pendingBatch{}
+		l.pending = l.pending[1:]
+		l.queued -= uint64(len(b.payloads))
+	}
+	l.pending = nil
+	return nil
+}
+
+// writeLocked writes one batch with a single write call, without flushing
+// it. The caller holds l.mu and no flush is in progress.
+func (l *Log) writeLocked(b pendingBatch) error {
 	seg := l.segments[len(l.segments)-1]
 	if seg.size >= l.opts.SegmentSize && seg.count > 0 {
 		if err := l.rotate(); err != nil {
 			l.failed = err
-			return 0, err
+			return err
 		}
 		seg = l.segments[len(l.segments)-1]
 	}
@@ -826,10 +993,10 @@ func (l *Log) Append(payloads ...[]byte) (uint64, error) {
 	if l.settled {
 		kind = kindDurable
 	}
-	buf := make([]byte, 0, total)
-	offsets := make([]int64, len(payloads))
+	buf := make([]byte, 0, b.total)
+	offsets := make([]int64, len(b.payloads))
 	off := seg.size
-	for i, p := range payloads {
+	for i, p := range b.payloads {
 		offsets[i] = off
 		var fh [frameHeaderSize]byte
 		binary.LittleEndian.PutUint32(fh[0:4], uint32(len(p))|kind<<kindShift)
@@ -845,28 +1012,17 @@ func (l *Log) Append(payloads ...[]byte) (uint64, error) {
 		// stop accepting writes either way.
 		_ = l.active.Truncate(seg.size)
 		l.failed = err
-		return 0, fmt.Errorf("wal: append: %w", err)
+		return fmt.Errorf("wal: append: %w", err)
 	}
-	if l.opts.Sync == SyncAlways {
-		if err := l.active.Sync(); err != nil {
-			// After a failed fsync the kernel may have dropped the dirty
-			// pages, so retrying would report success for data that is gone.
-			l.failed = err
-			return 0, fmt.Errorf("wal: sync: %w", err)
-		}
-		l.settled = true
-	} else {
-		l.dirty = true
-		l.settled = false
-	}
+	l.dirty = true
+	l.settled = false
 
-	first := l.count
 	seg.offsets = append(seg.offsets, offsets...)
-	seg.count += uint64(len(payloads))
+	seg.count += uint64(len(b.payloads))
 	seg.size = off
-	l.count += uint64(len(payloads))
-	l.bytes += int64(total)
-	return first, nil
+	l.count += uint64(len(b.payloads))
+	l.bytes += int64(b.total)
+	return nil
 }
 
 // rotate makes the current segment durable, closes it and starts a new one.
@@ -883,6 +1039,7 @@ func (l *Log) rotate() error {
 		return err
 	}
 	l.settled = true // the old segment and the new header are both flushed
+	l.synced = l.count
 	return nil
 }
 
@@ -895,6 +1052,9 @@ func (l *Log) Rotate() error {
 	defer l.mu.Unlock()
 	if l.closed {
 		return ErrClosed
+	}
+	if err := l.quiesceLocked(); err != nil {
+		return err
 	}
 	if l.failed != nil {
 		return fmt.Errorf("%w: %v", ErrFailed, l.failed)
@@ -974,6 +1134,12 @@ func (l *Log) Frame(index uint64, hint int64) (crc uint32, offset int64, err err
 		l.mu.Unlock()
 		return 0, 0, ErrClosed
 	}
+	if l.queued > 0 && index >= l.count {
+		if err := l.quiesceLocked(); err != nil {
+			l.mu.Unlock()
+			return 0, 0, err
+		}
+	}
 	var seg *segment
 	for _, s := range l.segments {
 		if index >= s.first && index < s.first+s.count {
@@ -1051,6 +1217,13 @@ func (l *Log) Read(from uint64, max int, fn func(index uint64, payload []byte) e
 	if l.closed {
 		l.mu.Unlock()
 		return ErrClosed
+	}
+	// Queued records are part of the log: write them out so they can be read.
+	if l.queued > 0 {
+		if err := l.quiesceLocked(); err != nil {
+			l.mu.Unlock()
+			return err
+		}
 	}
 	if from < l.segments[0].first {
 		l.mu.Unlock()
@@ -1159,7 +1332,7 @@ func max64(a, b uint64) uint64 {
 func (l *Log) Len() uint64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.count
+	return l.count + l.queued
 }
 
 // Size returns the bytes of valid data on disk, segment headers included.
@@ -1184,8 +1357,7 @@ func (l *Log) Dropped() int64 {
 	return l.dropped
 }
 
-// Sync flushes appended records to stable storage. It is only needed under
-// SyncInterval and SyncNever.
+// Sync writes out queued records and flushes everything to stable storage.
 func (l *Log) Sync() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -1195,6 +1367,9 @@ func (l *Log) Sync() error {
 func (l *Log) syncLocked() error {
 	if l.closed {
 		return ErrClosed
+	}
+	if err := l.quiesceLocked(); err != nil {
+		return err
 	}
 	if l.failed != nil {
 		return fmt.Errorf("%w: %v", ErrFailed, l.failed)
@@ -1208,6 +1383,7 @@ func (l *Log) syncLocked() error {
 	}
 	l.dirty = false
 	l.settled = true
+	l.synced = l.count
 	return nil
 }
 
@@ -1237,9 +1413,11 @@ func (l *Log) Close() error {
 		l.mu.Unlock()
 		return nil
 	}
-	var err error
+	err := l.quiesceLocked() // waits for a leader; queued records are written
 	if l.failed == nil && l.dirty {
-		err = l.active.Sync()
+		if err = l.active.Sync(); err == nil {
+			l.synced = l.count
+		}
 	}
 	if cerr := l.active.Close(); err == nil {
 		err = cerr
