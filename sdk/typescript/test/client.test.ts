@@ -219,6 +219,24 @@ describe("offline", () => {
     assert.equal(error.status, undefined);
   });
 
+  test("a redirect is refused and the key never follows it", async () => {
+    const seen: RequestInit[] = [];
+    const fake: typeof fetch = async (_input, init) => {
+      seen.push(init!);
+      if (init?.redirect !== "manual") {
+        // What fetch does by default: follow the redirect, headers and all.
+        return new Response(JSON.stringify({ namespaces: [], default: "default" }), { status: 200 });
+      }
+      return new Response(null, { status: 302, headers: { Location: "http://elsewhere.test/v1/namespace_list" } });
+    };
+    const hf = new Holdfast({ url: "http://holdfast.test", apiKey: "secret", fetch: fake });
+    const error = await rejectsWith(hf.namespaceList(), "unavailable");
+    assert.equal(error.status, 302);
+    assert.match(error.message, /redirect/);
+    assert.match(error.message, /http:\/\/elsewhere\.test\//);
+    assert.equal(seen.length, 1);
+  });
+
   test("the request is what the API documents", async () => {
     let seen: { url: string; init: RequestInit } | undefined;
     const fake: typeof fetch = async (input, init) => {

@@ -21,6 +21,22 @@ DEFAULT_URL = "http://localhost:4653"
 _VERSION = "0.1.0"
 
 
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect. urllib would resend the Authorization header
+    to wherever the redirect points, another host included; Holdfast itself
+    never redirects, so a redirect means a proxy or a wrong URL in between."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        return None
+
+
+def _build_opener(*handlers: Any) -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(_RefuseRedirects, *handlers)
+
+
+_OPENER = _build_opener()
+
+
 class HoldfastError(Exception):
     """A failed call.
 
@@ -116,11 +132,21 @@ class Holdfast(Operations):
             },
         )
         if self.api_key:
-            request.add_header("Authorization", f"Bearer {self.api_key}")
+            request.add_unredirected_header("Authorization", f"Bearer {self.api_key}")
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with _OPENER.open(request, timeout=self.timeout) as response:
                 result = json.load(response)
         except urllib.error.HTTPError as failure:
+            if 300 <= failure.code < 400:
+                raise HoldfastError(
+                    "unavailable",
+                    f"{self.url} answered with a redirect (HTTP {failure.code}) to "
+                    f"{failure.headers.get('Location', 'nowhere')}; the client does not follow "
+                    "redirects, so that the API key is never sent elsewhere. Set url to the "
+                    "address of the Holdfast server itself.",
+                    None,
+                    failure.code,
+                ) from None
             raise _error_from(failure) from None
         except (urllib.error.URLError, OSError) as failure:
             reason = getattr(failure, "reason", failure)

@@ -8,11 +8,14 @@ the server needs one (an admin-level key: the tests delete namespaces and
 read the log).
 """
 
+import email.message
+import io
 import json
 import os
 import sys
 import unittest
 import urllib.request
+import urllib.response
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, List
@@ -243,6 +246,41 @@ class TestClient(unittest.TestCase):
             hf.namespace_list()
         self.assertEqual(caught.exception.code, "unavailable")
         self.assertIsNone(caught.exception.status)
+
+    def test_a_redirect_is_refused_and_the_key_never_follows_it(self) -> None:
+        import holdfast.client as client
+
+        seen = []
+
+        class Redirecting(urllib.request.HTTPHandler):
+            """Answers every request to holdfast.test with a 302 to another host."""
+
+            def http_open(self, req):  # type: ignore[no-untyped-def]
+                auth = req.get_header("Authorization") or req.unredirected_hdrs.get("Authorization")
+                seen.append((req.host, auth))
+                headers = email.message.Message()
+                if req.host == "holdfast.test":
+                    headers["Location"] = "http://elsewhere.test/v1/namespace_list"
+                    response = urllib.response.addinfourl(io.BytesIO(b""), headers, req.full_url, 302)
+                    response.msg = "Found"
+                else:
+                    headers["Content-Type"] = "application/json"
+                    response = urllib.response.addinfourl(io.BytesIO(b'{"namespaces":[]}'), headers, req.full_url, 200)
+                    response.msg = "OK"
+                return response
+
+        saved = client._OPENER
+        client._OPENER = client._build_opener(Redirecting, urllib.request.ProxyHandler({}))
+        try:
+            hf = Holdfast("http://holdfast.test", api_key="secret")
+            with self.assertRaises(HoldfastError) as caught:
+                hf.namespace_list()
+        finally:
+            client._OPENER = saved
+        self.assertEqual(seen, [("holdfast.test", "Bearer secret")])
+        self.assertEqual(caught.exception.status, 302)
+        self.assertIn("redirect", caught.exception.message)
+        self.assertIn("http://elsewhere.test/", caught.exception.message)
 
     def test_naive_datetimes_are_refused(self) -> None:
         hf = Holdfast("http://127.0.0.1:9")

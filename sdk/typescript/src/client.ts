@@ -131,12 +131,26 @@ export class Holdfast extends Operations {
         method: "POST",
         headers,
         body: JSON.stringify(body),
+        // Holdfast never redirects. Following one would resend the API key to wherever it
+        // points, so a redirect is reported instead (see below).
+        redirect: "manual",
         signal: AbortSignal.timeout(this.#timeoutMs),
       });
       text = await response.text();
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : String(cause);
       throw new HoldfastError("unavailable", `could not reach Holdfast at ${this.url}: ${reason}`, {}, undefined, { cause });
+    }
+    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+      const location = response.headers.get("Location") ?? "an address the browser does not reveal";
+      throw new HoldfastError(
+        "unavailable",
+        `${this.url} answered with a redirect (HTTP ${response.status}) to ${location}; the client does not ` +
+          "follow redirects, so that the API key is never sent elsewhere. Set url to the address of the " +
+          "Holdfast server itself.",
+        {},
+        response.status,
+      );
     }
     let parsed: unknown;
     try {
