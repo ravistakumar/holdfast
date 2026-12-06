@@ -17,3 +17,6 @@ holdfast-data/
 
 # Launch drafts (not part of the project)
 /LAUNCH.md
+
+# Release notes drafts (pasted into the GitHub release, not kept here)
+/RELEASE_NOTES_*.md
