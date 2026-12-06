@@ -1,10 +1,15 @@
 package vector
 
 import (
+	"context"
 	"fmt"
 	"math/rand"
+	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/ravistakumar/holdfast/embed"
 )
 
 // clustered returns n unit vectors around topics random centres, the shape
@@ -257,6 +262,34 @@ func TestIVFRelearnsAsItGrows(t *testing.T) {
 	}
 }
 
+// hashVectors embeds n pseudo-sentences of the given length with the
+// built-in hash embedder (256 dimensions), over the same vocabulary as the
+// engine benchmarks: the vectors Holdfast holds when no model is configured.
+func hashVectors(tb testing.TB, r *rand.Rand, n, words int) [][]float32 {
+	tb.Helper()
+	vocab := strings.Fields(`deploy staging cluster token expired rotate secret database migration index
+		customer invoice refund billing retry timeout latency cache queue worker schedule report summary
+		meeting decision prefers typescript golang python review merge branch release rollback incident
+		alert dashboard metric trace error warning config feature flag experiment user account login
+		session payment order shipment address email phone calendar reminder task project milestone`)
+	texts := make([]string, n)
+	for i := range texts {
+		w := make([]string, words)
+		for j := range w {
+			w[j] = vocab[r.Intn(len(vocab))]
+		}
+		texts[i] = strings.Join(w, " ")
+	}
+	vs, err := embed.NewHash(0).Embed(context.Background(), texts)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return vs
+}
+
+// BenchmarkIVF compares the index with an exact scan at 50,000 vectors of
+// three shapes, and logs the recall and the time the first search spends
+// learning the clustering. docs/benchmarks.md quotes it.
 func BenchmarkIVF(b *testing.B) {
 	r := rand.New(rand.NewSource(1))
 	const n = 50_000
@@ -267,9 +300,13 @@ func BenchmarkIVF(b *testing.B) {
 	}{
 		{"clustered", all[:n], all[n:]},
 		{"noise", clustered(r, n, 256, 400, 0.08), clustered(r, 100, 256, 400, 0.08)},
+		{"hash", hashVectors(b, r, n, 20), hashVectors(b, r, 100, 6)},
 	} {
 		flat, ivf := fillBoth(b, sh.vs, Config{})
 		queries := sh.qs
+		start := time.Now()
+		ivf.Search(queries[0], 10, nil) // the first search learns the clustering
+		b.Logf("%s n=%d clustering learned in %v", sh.name, n, time.Since(start).Round(time.Millisecond))
 		b.Logf("%s n=%d recall@10=%.3f recall@50=%.3f", sh.name, n, meanRecall(flat, ivf, queries, 10, nil), meanRecall(flat, ivf, queries, 50, nil))
 		b.Run(fmt.Sprintf("%s/n=%d/flat", sh.name, n), func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
