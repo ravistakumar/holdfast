@@ -34,7 +34,7 @@ type Config struct {
 // extends), so where the vectors cluster, as embeddings of texts on a range
 // of topics do, results are exact and only a few percent of the vectors are
 // read. Where they do not cluster, a search stops after reading half of them
-// and the result is approximate: on unclustered noise it finds about 95% of
+// and the result is approximate: on unclustered noise it finds about 97% of
 // the true top ten. A filtered search is always exact.
 //
 // The clustering is learned from the vectors themselves (k-means), lazily:

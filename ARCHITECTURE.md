@@ -443,8 +443,8 @@ Stated plainly, so that nobody finds them the hard way:
 - **Memory.** A namespace in use is fully in memory, including its vectors
   (4 bytes per dimension per memory). Idle namespaces are not yet unloaded.
 - **Throughput.** Writes to one namespace are staged one at a time, and a
-  single writer waits for a disk flush per write (about 4 ms on the laptop
-  used for the measurements above; server-grade SSDs are usually much
+  single writer waits for a disk flush per write (about 4 ms on the iMac
+  used for the measurements below; server-grade SSDs are usually much
   faster). Concurrent writers share flushes (group commit), and different
   namespaces write in parallel. A client with many records to write at once
   should still send them in one call.
@@ -454,12 +454,12 @@ Stated plainly, so that nobody finds them the hard way:
   document that matches a query term.
 - **Vector search can be approximate.** In a namespace of 20,000 vectors or
   more whose vectors do not form clusters, an unfiltered search reads half
-  of them and finds about 95% of the true nearest ten (measured on random
-  data; 99% on the hash embedder's vectors). Where vectors cluster it is
-  exact. `HOLDFAST_VECTOR_INDEX=exact` makes every search exact. The first
-  search after a namespace reaches 20,000 vectors, or doubles since, pays
-  for learning the clustering (about 0.1 to 0.3 s at 50,000 on the laptop
-  used below).
+  of them and finds about 97% of the true nearest ten (measured on random
+  data at 50,000; 99.7% on the hash embedder's vectors). Where vectors
+  cluster it is exact. `HOLDFAST_VECTOR_INDEX=exact` makes every search
+  exact. The first search after a namespace reaches 20,000 vectors, or
+  doubles since, pays for learning the clustering; that time has not yet
+  been measured reliably (see docs/benchmarks.md).
 - **Similar-name lookups are scans.** `entity_resolve` of a name that does not
   exist yet, and `entity_list`, look at every entity of the type (see the
   numbers below). Exact name and alias lookups do not.
@@ -480,9 +480,12 @@ Stated plainly, so that nobody finds them the hard way:
 
 ## Numbers
 
-Measured with `go test -bench . ./engine/` on an Apple M4 laptop, one thread,
-the built-in 256-dimension hash embedder, synthetic 20-word memories. They
-are a sanity check, not a benchmark suite; run them on your own hardware.
+Measured with the benchmarks in `engine/bench_test.go` on an Apple M4 iMac,
+one calling goroutine, the built-in 256-dimension hash embedder, synthetic
+20-word memories, at a commit before the security fixes of 2026-12-06. They
+are a sanity check, not a benchmark suite.
+[docs/benchmarks.md](docs/benchmarks.md) gives the exact commands, the data
+and the caveats; `make bench` reruns them on your own hardware.
 
 | Operation | Time |
 |---|---|
@@ -492,7 +495,7 @@ are a sanity check, not a benchmark suite; run them on your own hardware.
 | `state_put` / `state_get`, without the disk flush | 15 µs / 0.3 µs |
 | `event_append`, without the disk flush | 12 µs |
 | `memory_search` hybrid over 1,000 / 10,000 / 50,000 memories | 0.36 ms / 2.5 ms / 10 ms |
-| `memory_search` vector only over 1,000 / 10,000 / 50,000 memories | 0.13 ms / 1.0 ms / 2.1 ms (exact scan at 50,000: 4.0 ms) |
+| `memory_search` vector only over 1,000 / 10,000 / 50,000 memories | 0.13 ms / 1.0 ms / 2.1 ms |
 | `memory_search` hybrid with a metadata filter, 1,000 / 10,000 / 50,000 | 0.40 ms / 5.2 ms / 38 ms |
 | Opening a namespace of 10,000 / 50,000 memories: replaying the log | 0.11 s / 0.61 s |
 | Opening it from a snapshot / a snapshot and 1,000 later records | 0.04 s / 0.06 s (10,000); 0.24 s / 0.25 s (50,000) |

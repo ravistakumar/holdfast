@@ -41,5 +41,5 @@ First public release, not yet tagged.
 - From 20,000 vectors per namespace, vector search uses a clustered index
   that reads only the clusters that can hold the nearest vectors. It is exact
   where vectors cluster and on filtered searches; on unclustered data it
-  finds about 95% of the true nearest ten. `HOLDFAST_VECTOR_INDEX=exact`
+  finds about 97% of the true nearest ten. `HOLDFAST_VECTOR_INDEX=exact`
   turns it off. See ARCHITECTURE.md for how these were measured.

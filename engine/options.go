@@ -80,7 +80,7 @@ type Options struct {
 	// more clusters them and reads only the clusters that can hold the
 	// nearest ones: exact where the vectors cluster, which embeddings of
 	// varied texts do, and otherwise a search stops after reading half of
-	// them, which finds about 95% of the true top ten. See
+	// them, which finds about 97% of the true top ten. See
 	// internal/vector.IVF.
 	ExactVectorSearch bool
 	// VectorIndexMinSize is the number of vectors from which a namespace's

@@ -316,11 +316,11 @@ trail, the change feed and, later, replication. [`ARCHITECTURE.md`](ARCHITECTURE
 explains the design, its trade-offs, and the path from this single node to a
 horizontally scaled and managed service.
 
-For a sense of scale, on a laptop (Apple M4) with the built-in embedder: a
-hybrid search over 10,000 memories takes about 2.5 ms, a state read under a
+For a sense of scale, on an Apple M4 iMac with the built-in embedder: a
+hybrid search over 10,000 memories took about 2.5 ms, a state read under a
 microsecond, and a write about 40 µs plus the disk flush, which concurrent
-writers share. The benchmarks are
-in [`engine/bench_test.go`](engine/bench_test.go); run them on your hardware.
+writers share. [docs/benchmarks.md](docs/benchmarks.md) says how these were
+measured and how far to trust them; `make bench` reruns them on your hardware.
 
 ## Running it
 
@@ -339,7 +339,7 @@ flag). Everything has a working default.
 | `HOLDFAST_MCP_TOOLS` | `core` | Largest tool set an agent can get over MCP: `core`, `all` or `admin` |
 | `HOLDFAST_ALLOWED_ORIGINS` | none | Web origins whose pages may call the server from a browser |
 | `HOLDFAST_SNAPSHOT_EVERY` | `10000` | Records between snapshots of a namespace's state; `off` to disable |
-| `HOLDFAST_VECTOR_INDEX` | `auto` | `auto`: from 20,000 vectors a namespace's vector search reads only the clusters that can hold the nearest ones (exact where vectors cluster, otherwise about 95% of the true top ten); `exact`: always scan every vector |
+| `HOLDFAST_VECTOR_INDEX` | `auto` | `auto`: from 20,000 vectors a namespace's vector search reads only the clusters that can hold the nearest ones (exact where vectors cluster, otherwise about 97% of the true top ten); `exact`: always scan every vector |
 | `HOLDFAST_RETAIN_FOR` `HOLDFAST_RETAIN_RECORDS` | `all` `all` | How much history to keep: a duration (`720h`, `30d`) and/or a record count. Older log files are deleted |
 | `HOLDFAST_LOG_LEVEL` `HOLDFAST_LOG_FORMAT` | `info` `text` | Logging (`json` for structured logs) |
 
@@ -392,7 +392,7 @@ on it:
 - **Single node.** One process owns a data directory. No replication or failover yet.
 - **Memory-bound.** A namespace in use is held in RAM, indexes included. Opening one loads its latest snapshot and replays the records after it (about 0.04 s per 10,000 memories, however long the history). Idle namespaces are not unloaded yet.
 - **History is kept forever by default.** Without `HOLDFAST_RETAIN_FOR` or `HOLDFAST_RETAIN_RECORDS` logs only grow, and deleted data stays in the log until its namespace is deleted. Retention is one setting for the whole server, not per namespace, and compaction deletes whole log files, so a deletion becomes physical only once everything else in its file is older than the retention bound too.
-- **Vector search can be approximate at scale.** Below 20,000 vectors per namespace every search is exact. Above that, a clustered index is exact where vectors cluster and finds about 95% of the true nearest ten where they do not (filtered searches stay exact); `HOLDFAST_VECTOR_INDEX=exact` turns it off. It is in memory and not built for hundreds of millions of vectors.
+- **Vector search can be approximate at scale.** Below 20,000 vectors per namespace every search is exact. Above that, a clustered index is exact where vectors cluster and finds about 97% of the true nearest ten where they do not (filtered searches stay exact); `HOLDFAST_VECTOR_INDEX=exact` turns it off. It is in memory and not built for hundreds of millions of vectors.
 - **Similar-name lookups are scans too.** Resolving an entity by its exact name or an alias is a hash lookup, but reporting lookalikes compares a new name with every name of that type (about 2 ms at 10,000 entities).
 - **No repair tool.** A damaged log is reported precisely, but acting on the report is manual.
 - **Search returns the nearest memories, even weak ones.** Use `min_similarity`, or the `vector_score` and `text_score` on each hit, to cut off.
