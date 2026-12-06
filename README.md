@@ -90,20 +90,23 @@ it on every `make check`.
 
 ## Quick start
 
-Start a server, with Docker:
+Start a server with a prebuilt binary for Linux or macOS from the
+[releases page](https://github.com/ravistakumar/holdfast/releases) (checksums
+and provenance included), or with Go 1.24 or newer:
+
+```bash
+go install github.com/ravistakumar/holdfast/cmd/holdfast@v0.1.0 && holdfast serve
+```
+
+or with Docker, from a clone (a published image will follow):
 
 ```bash
 docker compose up -d
 ```
 
-or with Go 1.24 or newer, from the clone:
-
-```bash
-make run
-```
-
-Holdfast is now at `http://localhost:4653`, with its data in a Docker volume
-or in `./holdfast-data`. (On every push, CI starts the Docker Compose setup
+Holdfast is now at `http://localhost:4653`, with its data in `./holdfast-data`
+or in a Docker volume. [docs/running.md](docs/running.md#install) has every
+way to install it. (On every push, CI starts the Docker Compose setup
 and runs `examples/quickstart.sh` and the example programs against it; `make
 e2e` runs the commands below, as printed, against the binary.)
 

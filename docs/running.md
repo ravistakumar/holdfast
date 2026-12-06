@@ -10,8 +10,43 @@ repository. Where a step could not be run where this page was written
 
 ## Install
 
-Holdfast is one static binary. There are no releases to download yet, so
-build it from a clone. You need Go 1.24 or newer and nothing else:
+Holdfast is one static binary. Any of these gives you the same program.
+
+**Prebuilt binary** (Linux and macOS, amd64 and arm64), checked against the
+release's checksums:
+
+```bash
+VERSION=0.1.0
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')                   # linux or darwin
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')     # amd64 or arm64
+FILE=holdfast_${VERSION}_${OS}_${ARCH}.tar.gz
+curl -fsSLO "https://github.com/ravistakumar/holdfast/releases/download/v${VERSION}/${FILE}"
+curl -fsSLO "https://github.com/ravistakumar/holdfast/releases/download/v${VERSION}/SHA256SUMS"
+grep " ${FILE}\$" SHA256SUMS | shasum -a 256 -c -
+tar xzf "$FILE" && sudo install "holdfast_${VERSION}_${OS}_${ARCH}/holdfast" /usr/local/bin/
+holdfast version
+```
+
+Each archive also has build provenance, which
+`gh attestation verify "$FILE" --repo ravistakumar/holdfast` checks. The
+macOS binaries are not notarized; a binary downloaded with a browser rather
+than `curl` is quarantined by Gatekeeper until you run
+`xattr -d com.apple.quarantine holdfast`. There is no Windows build yet;
+`go install` works there.
+
+**With Go 1.24 or newer:**
+
+```bash
+go install github.com/ravistakumar/holdfast/cmd/holdfast@v0.1.0
+```
+
+**Docker Compose**, from a clone: `docker compose up -d` builds the image and
+starts the server with its data in a named volume and every setting
+documented in [docker-compose.yml](../docker-compose.yml). The CI `compose`
+job runs exactly that and the README's quick start against it on every push.
+A published image will follow.
+
+**From source**, with Go 1.24 or newer and nothing else:
 
 ```bash
 git clone https://github.com/ravistakumar/holdfast && cd holdfast
@@ -22,10 +57,9 @@ make build            # ./bin/holdfast
 From a git checkout the version is the commit (`git describe`); from a source
 archive without git history it is `dev`.
 
-With Docker instead, `docker compose up -d` builds the image and starts the
-server with its data in a named volume. The CI `compose` job runs exactly that
-and the README's quick start against it on every push; the Compose path was
-not run on the machine this page was written on, which has no Docker daemon.
+The download and `go install` commands above were written before the
+release existed and were checked against the release workflow's output, not
+run against the published release on the machine this page was written on.
 
 ## Three ways to run it
 
@@ -134,8 +168,9 @@ agent should use the tools: [agent-guide.md](agent-guide.md).
   is a complete program (`go run ./examples/embedded`).
 - **Go, over HTTP:** the [`client`](../client/client.go) package.
 - **Python and TypeScript:** typed clients in [sdk/python](../sdk/python) and
-  [sdk/typescript](../sdk/typescript), installed from a clone. They are not on
-  PyPI or npm; the packages called `holdfast` there are unrelated projects.
+  [sdk/typescript](../sdk/typescript), installed from a clone; packages on PyPI
+  and npm will follow. The packages called `holdfast` there are unrelated
+  projects.
   Complete agent loops: [examples/python](../examples/python/agent_memory.py),
   [examples/typescript](../examples/typescript/agent_memory.ts). These need a
   running server; `make e2e` and CI run them against one.

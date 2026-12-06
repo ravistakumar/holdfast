@@ -4,7 +4,7 @@ A typed client for [Holdfast](https://github.com/ravistakumar/holdfast), the dur
 engine for AI agents. Python 3.9+, standard library only.
 
 ```bash
-pip install ./sdk/python        # from the root of a clone; not on PyPI yet
+pip install ./sdk/python        # from the root of a clone of the repository
 ```
 
 pip fetches setuptools 61 or newer to build the package, so this needs
