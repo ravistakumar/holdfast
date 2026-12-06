@@ -45,8 +45,8 @@
     "prepack": "npm run build"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0",
-    "typescript": "^5.8.0"
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
   },
   "publishConfig": {
     "access": "public"
