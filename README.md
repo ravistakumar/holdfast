@@ -397,7 +397,7 @@ on it:
 - **No repair tool.** A damaged log is reported precisely, but acting on the report is manual.
 - **Search returns the nearest memories, even weak ones.** Use `min_similarity`, or the `vector_score` and `text_score` on each hit, to cut off.
 - **Simple access control.** API keys, all with full access. The seams for SSO, per-namespace permissions and audit export exist but are not filled in (see below).
-- **Unverified corners.** Windows is not a supported platform yet: it builds, and CI runs the tests there as an experimental job that does not fail the build, but Holdfast has only been used on macOS and Linux. The newest MCP revision (2026-07-28) is implemented from the specification and has not been tested against another implementation of it.
+- **Unverified corners.** On Windows the test suite passes in CI (an experimental job, so a failure there does not fail the build), but Holdfast has not otherwise been run there; macOS and Linux are where it has been used. The newest MCP revision (2026-07-28) is implemented from the specification and has not been tested against another implementation of it.
 
 ## Open source, and the plan for a hosted version
 
