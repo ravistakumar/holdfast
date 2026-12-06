@@ -231,8 +231,10 @@ vector yourself, run the server with `HOLDFAST_EMBEDDER=none`.
 
 **Limits.** Memory text 64 KiB; state documents and event payloads 1 MiB;
 metadata 64 KiB; 64 entity links per record and 64 aliases per entity; JSON
-nested at most 100 levels deep. Page sizes default to 10 (memories) or 50 and
-are capped at 100 (memories) or 1,000.
+nested at most 100 levels deep; embeddings 16,384 dimensions; filters 128
+conditions, 1,000 items per `$in`/`$nin` and 8 levels of `$and`/`$or`/`$not`;
+`context_get` 200 `keys`. Page sizes default to 10 (memories) or 50 and are
+capped at 100 (memories) or 1,000.
 
 **Numbers.** State values and event payloads are stored exactly as sent.
 Memory metadata and entity attributes are decoded so they can be filtered and

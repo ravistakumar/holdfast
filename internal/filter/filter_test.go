@@ -198,3 +198,76 @@ func TestEqualAcrossKinds(t *testing.T) {
 		}
 	}
 }
+
+// A filter's cost is the number of its conditions times the size of the
+// document, so both the conditions and the lists of $in and $nin are
+// bounded: an 8 MiB filter must not cost hours of CPU per document.
+func TestFilterSizeIsBounded(t *testing.T) {
+	parseErr := func(raw map[string]any) error {
+		t.Helper()
+		_, err := Parse(raw)
+		return err
+	}
+	list := make([]any, MaxListItems+1)
+	for i := range list {
+		list[i] = float64(i)
+	}
+	if err := parseErr(map[string]any{"a": map[string]any{"$in": list}}); err == nil || !strings.Contains(err.Error(), "at most") {
+		t.Fatalf("$in with %d items: %v", len(list), err)
+	}
+	if err := parseErr(map[string]any{"a": map[string]any{"$nin": list[:MaxListItems]}}); err != nil {
+		t.Fatalf("$nin with %d items: %v", MaxListItems, err)
+	}
+	conds := make([]any, MaxConditions+1)
+	for i := range conds {
+		conds[i] = map[string]any{"a": float64(i)}
+	}
+	if err := parseErr(map[string]any{"$or": conds}); err == nil || !strings.Contains(err.Error(), "conditions") {
+		t.Fatalf("%d conditions: %v", len(conds), err)
+	}
+	if err := parseErr(map[string]any{"$or": conds[:MaxConditions]}); err != nil {
+		t.Fatalf("%d conditions: %v", MaxConditions, err)
+	}
+}
+
+// $in and $nin look their list up instead of scanning it, which must not
+// change what they match: $in is exactly the $or of one $eq per item.
+func TestInMatchesLikeOrOfEq(t *testing.T) {
+	values := []string{`null`, `1`, `1.0`, `-0`, `0`, `"1"`, `"a"`, `true`, `false`, `[1,"a"]`, `[]`, `{"x":1}`, `[[1]]`, `[null]`}
+	docs := []string{`{}`}
+	for _, v := range values {
+		docs = append(docs, `{"f":`+v+`}`)
+	}
+	lists := [][]string{{`1`}, {`"a"`, `true`}, {`null`}, {`{"x":1}`}, {`[1,"a"]`}, {`[1]`, `0`}, {`"1"`, `false`, `null`}, values}
+	for _, items := range lists {
+		in := parse(t, `{"f":{"$in":[`+strings.Join(items, ",")+`]}}`)
+		nin := parse(t, `{"f":{"$nin":[`+strings.Join(items, ",")+`]}}`)
+		ors := make([]string, len(items))
+		for i, item := range items {
+			ors[i] = `{"f":{"$eq":` + item + `}}`
+		}
+		or := parse(t, `{"$or":[`+strings.Join(ors, ",")+`]}`)
+		for _, d := range docs {
+			doc := object(t, d)
+			for _, decoded := range []map[string]any{doc, useNumber(t, d)} {
+				if got, want := in.Match(decoded), or.Match(decoded); got != want {
+					t.Errorf("$in %v on %s = %v, $or of $eq = %v", items, d, got, want)
+				}
+				if got, want := nin.Match(decoded), !or.Match(decoded); got != want {
+					t.Errorf("$nin %v on %s = %v, want %v", items, d, got, want)
+				}
+			}
+		}
+	}
+}
+
+func useNumber(t *testing.T, text string) map[string]any {
+	t.Helper()
+	dec := json.NewDecoder(strings.NewReader(text))
+	dec.UseNumber()
+	var doc map[string]any
+	if err := dec.Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}

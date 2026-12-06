@@ -27,6 +27,15 @@ import (
 // maxDepth bounds how deeply $and, $or and $not may nest.
 const maxDepth = 8
 
+// Matching costs up to the number of conditions times the size of the
+// document, so a filter's size is bounded too; see Parse.
+const (
+	// MaxConditions bounds the field conditions in one filter.
+	MaxConditions = 128
+	// MaxListItems bounds the list of one $in or $nin.
+	MaxListItems = 1000
+)
+
 // Operators lists the supported operators, for use in error messages and
 // documentation.
 const Operators = "$eq $ne $gt $gte $lt $lte $in $nin $exists $and $or $not"
@@ -47,6 +56,9 @@ func Parse(raw map[string]any) (*Filter, error) {
 	root, err := parseObject(raw, 0)
 	if err != nil {
 		return nil, err
+	}
+	if n := countConditions(root); n > MaxConditions {
+		return nil, fmt.Errorf("filter has %d conditions; the limit is %d. Use $in for a field that may take one of many values", n, MaxConditions)
 	}
 	return &Filter{root: root}, nil
 }
@@ -80,6 +92,28 @@ func (n orNode) match(doc map[string]any) bool {
 		}
 	}
 	return false
+}
+
+func countConditions(n node) int {
+	switch n := n.(type) {
+	case andNode:
+		return countAll(n)
+	case orNode:
+		return countAll(n)
+	case notNode:
+		return countConditions(n.inner)
+	case *fieldNode:
+		return len(n.conds)
+	}
+	return 0
+}
+
+func countAll(nodes []node) int {
+	total := 0
+	for _, n := range nodes {
+		total += countConditions(n)
+	}
+	return total
 }
 
 type notNode struct{ inner node }
@@ -157,9 +191,77 @@ type fieldNode struct {
 }
 
 type cond struct {
-	op   string
-	arg  any
-	list []any // for $in and $nin
+	op  string
+	arg any
+	in  *inList // for $in and $nin
+}
+
+// inList is the list of a $in or $nin, arranged so that testing a value
+// costs one lookup instead of one comparison per item. It matches exactly
+// as comparing with matches against each item in turn would.
+type inList struct {
+	scalars map[any]struct{} // strings, booleans and numbers, keyed as equal compares them
+	others  []any            // objects and arrays, compared one by one
+	null    bool             // null is in the list: matches a missing or null field
+}
+
+func newInList(items []any) *inList {
+	l := &inList{scalars: make(map[any]struct{}, len(items))}
+	for _, item := range items {
+		if item == nil {
+			l.null = true
+		} else if k, ok := scalarKey(item); ok {
+			l.scalars[k] = struct{}{}
+		} else {
+			l.others = append(l.others, item)
+		}
+	}
+	return l
+}
+
+// scalarKey returns the map key under which equal considers v equal to
+// other scalars: the string, the boolean, or the number as a float64.
+func scalarKey(v any) (any, bool) {
+	switch x := v.(type) {
+	case string, bool:
+		return x, true
+	}
+	if f, ok := toFloat(v); ok {
+		return f, true
+	}
+	return nil, false
+}
+
+// has reports whether v equals an item of the list.
+func (l *inList) has(v any) bool {
+	if k, ok := scalarKey(v); ok {
+		_, hit := l.scalars[k]
+		return hit
+	}
+	for _, other := range l.others {
+		if equal(v, other) {
+			return true
+		}
+	}
+	return false
+}
+
+// matches reports what matches(value, found, item) reports for some item.
+func (l *inList) matches(value any, found bool) bool {
+	if !found || value == nil {
+		return l.null
+	}
+	if l.has(value) {
+		return true
+	}
+	if list, ok := value.([]any); ok {
+		for _, item := range list {
+			if l.has(item) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func parseField(path string, value any) (node, error) {
@@ -194,7 +296,10 @@ func parseField(path string, value any) (node, error) {
 			if !ok {
 				return nil, fmt.Errorf("field %q: %s needs an array", path, op)
 			}
-			f.conds = append(f.conds, cond{op: op, list: list})
+			if len(list) > MaxListItems {
+				return nil, fmt.Errorf("field %q: %s has %d items; it takes at most %d", path, op, len(list), MaxListItems)
+			}
+			f.conds = append(f.conds, cond{op: op, in: newInList(list)})
 		case "$exists":
 			if _, ok := arg.(bool); !ok {
 				return nil, fmt.Errorf("field %q: $exists needs true or false", path)
@@ -239,19 +344,9 @@ func (c cond) holds(value any, found bool) bool {
 	case "$ne":
 		return !matches(value, found, c.arg)
 	case "$in":
-		for _, want := range c.list {
-			if matches(value, found, want) {
-				return true
-			}
-		}
-		return false
+		return c.in.matches(value, found)
 	case "$nin":
-		for _, want := range c.list {
-			if matches(value, found, want) {
-				return false
-			}
-		}
-		return true
+		return !c.in.matches(value, found)
 	default: // $gt, $gte, $lt, $lte
 		if !found {
 			return false
