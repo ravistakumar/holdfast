@@ -7,7 +7,7 @@ change the API; the log format stays readable by every later version.
 
 ## [Unreleased]
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-12-06
 
 The first public release.
 
