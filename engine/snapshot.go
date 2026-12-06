@@ -267,7 +267,7 @@ func checkSnapshot(data []byte) (*snapHeader, [][]byte, error) {
 // decodeSnapshot rebuilds a state from a snapshot file's contents. It checks
 // what decodeImage checks for the same images in the log, and everything that
 // ties the items together.
-func decodeSnapshot(data []byte, historyCap int) (*state, *snapHeader, error) {
+func decodeSnapshot(data []byte, historyCap int, vc vector.Config) (*state, *snapHeader, error) {
 	h, items, err := checkSnapshot(data)
 	if err != nil {
 		return nil, nil, err
@@ -279,12 +279,13 @@ func decodeSnapshot(data []byte, historyCap int) (*state, *snapHeader, error) {
 		return nil, nil, badSnapshot("header is not valid")
 	}
 	st := newState(historyCap)
+	st.vecCfg = vc
 	st.seq, st.lastTS, st.createdAt = h.Seq, h.TS, h.CreatedAt
 	st.embedder, st.dims, st.namesRev = h.Embedder, h.Dims, h.NamesRev
-	var flat *vector.Flat
+	var index *vector.IVF
 	if h.Dims > 0 {
-		flat = vector.NewFlat(h.Dims)
-		st.vecs = flat
+		index = vector.NewIVF(h.Dims, vc)
+		st.vecs = index
 	}
 
 	decoded, err := decodeItems(items)
@@ -300,10 +301,10 @@ func decodeSnapshot(data []byte, historyCap int) (*state, *snapHeader, error) {
 				return nil, nil, badSnapshot("item %d: memory without an id, or twice", i+1)
 			}
 			if vec != nil {
-				if flat == nil {
+				if index == nil {
 					return nil, nil, badSnapshot("item %d: memory has a vector but the namespace has no vector space", i+1)
 				}
-				if err := flat.Restore(img.ID, vec); err != nil {
+				if err := index.Restore(img.ID, vec); err != nil {
 					return nil, nil, badSnapshot("item %d: %v", i+1, err)
 				}
 			}
@@ -434,7 +435,7 @@ func readSnapshotHeader(path string) (*snapHeader, error) {
 }
 
 // readSnapshot loads the snapshot at path.
-func readSnapshot(path string, historyCap int) (*state, *snapHeader, error) {
+func readSnapshot(path string, historyCap int, vc vector.Config) (*state, *snapHeader, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -442,7 +443,7 @@ func readSnapshot(path string, historyCap int) (*state, *snapHeader, error) {
 		}
 		return nil, nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	return decodeSnapshot(data, historyCap)
+	return decodeSnapshot(data, historyCap, vc)
 }
 
 // crashPoint is called at each step of writing a snapshot and of compacting,
@@ -698,7 +699,7 @@ func (n *namespace) compact(res *CompactResult) error {
 		keep[b.seq] = true
 		next = base + 1
 		if b.seq > n.log.First() {
-			if _, h, err := readSnapshot(b.path, e.opts.StateHistory); err != nil {
+			if _, h, err := readSnapshot(b.path, e.opts.StateHistory, e.vectorConfig()); err != nil {
 				return fmt.Errorf("compaction skipped: snapshot %s could not be read back: %w", b.path, err)
 			} else if h.Seq != b.seq {
 				return fmt.Errorf("compaction skipped: snapshot %s holds record %d", b.path, h.Seq)

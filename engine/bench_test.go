@@ -118,6 +118,11 @@ func BenchmarkSearchMemories(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
+		// The first vector search of a large namespace learns its clustering
+		// (see internal/vector.IVF); do it before timing.
+		if _, err := reader.SearchMemories(ctx, MemoryQuery{Query: "warm up", Mode: ModeVector}); err != nil {
+			b.Fatal(err)
+		}
 		for _, mode := range []string{ModeHybrid, ModeVector, ModeText} {
 			b.Run(fmt.Sprintf("memories=%d/mode=%s", size, mode), func(b *testing.B) {
 				r := rand.New(rand.NewSource(2))

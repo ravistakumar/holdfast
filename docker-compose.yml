@@ -38,6 +38,9 @@ services:
       # Older log files are deleted, and with them the data deleted before then.
       HOLDFAST_RETAIN_FOR: ${HOLDFAST_RETAIN_FOR:-all}
       HOLDFAST_RETAIN_RECORDS: ${HOLDFAST_RETAIN_RECORDS:-all}
+      # Vector search: auto reads only nearby clusters in large namespaces;
+      # exact always scans every vector.
+      HOLDFAST_VECTOR_INDEX: ${HOLDFAST_VECTOR_INDEX:-auto}
       HOLDFAST_LOG_LEVEL: ${HOLDFAST_LOG_LEVEL:-info}
     volumes:
       - holdfast-data:/data

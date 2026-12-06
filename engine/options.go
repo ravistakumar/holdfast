@@ -75,6 +75,19 @@ type Options struct {
 	RetainFor     time.Duration
 	RetainRecords uint64
 
+	// ExactVectorSearch makes every vector search scan every vector of the
+	// namespace. By default a namespace with VectorIndexMinSize vectors or
+	// more clusters them and reads only the clusters that can hold the
+	// nearest ones: exact where the vectors cluster, which embeddings of
+	// varied texts do, and otherwise a search stops after reading half of
+	// them, which finds about 95% of the true top ten. See
+	// internal/vector.IVF.
+	ExactVectorSearch bool
+	// VectorIndexMinSize is the number of vectors from which a namespace's
+	// vector search reads selectively. Zero means 20,000; below it a search
+	// takes about a millisecond anyway.
+	VectorIndexMinSize int
+
 	// Now supplies the commit clock. Tests replace it; leave nil otherwise.
 	Now func() time.Time
 

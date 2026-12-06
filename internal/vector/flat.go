@@ -142,24 +142,58 @@ func (f *Flat) Search(q []float32, k int, allow func(id string) bool) []Hit {
 		return nil
 	}
 	q = Normalize(q)
+	c := newCollector(k, allow)
+	c.scan(f, q)
+	return c.result()
+}
 
-	// worst keeps the k best hits seen so far with the worst of them on top,
-	// so each row costs one comparison once the heap is full.
-	worst := make(worstFirst, 0, k)
-	for i, id := range f.ids {
-		if allow != nil && !allow(id) {
-			continue
-		}
-		hit := Hit{ID: id, Score: dot(q, f.rows[i*f.dims:(i+1)*f.dims])}
-		if len(worst) < k {
-			heap.Push(&worst, hit)
-		} else if better(hit, worst[0]) {
-			worst[0] = hit
-			heap.Fix(&worst, 0)
-		}
+// collector keeps the k best hits a search has seen, with the worst of them
+// on top of a heap, so each vector costs one comparison once it is full. It
+// asks allow only about a vector that would make it into the k best: a filter
+// is far more expensive than a dot product, and most vectors never come
+// close.
+type collector struct {
+	k     int
+	allow func(id string) bool
+	worst worstFirst
+}
+
+func newCollector(k int, allow func(id string) bool) *collector {
+	return &collector{k: k, allow: allow, worst: make(worstFirst, 0, k)}
+}
+
+// full reports whether the collector holds k hits.
+func (c *collector) full() bool { return len(c.worst) == c.k }
+
+// floor is the score of the worst hit kept. Only meaningful when full.
+func (c *collector) floor() float32 { return c.worst[0].Score }
+
+func (c *collector) offer(id string, score float32) {
+	hit := Hit{ID: id, Score: score}
+	if c.full() && !better(hit, c.worst[0]) {
+		return
 	}
+	if c.allow != nil && !c.allow(id) {
+		return
+	}
+	if !c.full() {
+		heap.Push(&c.worst, hit)
+		return
+	}
+	c.worst[0] = hit
+	heap.Fix(&c.worst, 0)
+}
 
-	out := []Hit(worst)
+// scan offers every vector of f.
+func (c *collector) scan(f *Flat, q []float32) {
+	for i, id := range f.ids {
+		c.offer(id, dot(q, f.rows[i*f.dims:(i+1)*f.dims]))
+	}
+}
+
+// result returns the hits kept, best first, ties broken by ID.
+func (c *collector) result() []Hit {
+	out := []Hit(c.worst)
 	sort.Slice(out, func(i, j int) bool { return better(out[i], out[j]) })
 	return out
 }

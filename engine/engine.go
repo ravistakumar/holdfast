@@ -20,6 +20,7 @@ import (
 
 	"github.com/holdfast-db/holdfast/embed"
 	"github.com/holdfast-db/holdfast/internal/jsonx"
+	"github.com/holdfast-db/holdfast/internal/vector"
 	"github.com/holdfast-db/holdfast/internal/wal"
 )
 
@@ -319,7 +320,7 @@ func (e *Engine) loadSnapshot(name string, log *wal.Log, snaps []snapMeta) (*sta
 			continue
 		}
 		if st == nil {
-			loaded, h, err := readSnapshot(s.path, e.opts.StateHistory)
+			loaded, h, err := readSnapshot(s.path, e.opts.StateHistory, e.vectorConfig())
 			if err == nil && h.Seq != s.seq {
 				err = badSnapshot("holds record %d but is named for %d", h.Seq, s.seq)
 			}
@@ -362,7 +363,7 @@ func (e *Engine) loadSnapshot(name string, log *wal.Log, snaps []snapMeta) (*sta
 			"but no snapshot that covers them can be used (%s). Restore the namespace directory from a backup",
 			first+1, reason))
 	}
-	return newState(e.opts.StateHistory), kept, nil
+	return e.newState(), kept, nil
 }
 
 // damagedLog is the error for a namespace whose log holds damage that is not
@@ -746,6 +747,18 @@ func (n *namespace) waitDurable(upto uint64) error {
 	return n.broken
 }
 
+// newState returns an empty state configured as this engine's options say.
+func (e *Engine) newState() *state {
+	st := newState(e.opts.StateHistory)
+	st.vecCfg = e.vectorConfig()
+	return st
+}
+
+// vectorConfig is how vector indexes search.
+func (e *Engine) vectorConfig() vector.Config {
+	return vector.Config{Exact: e.opts.ExactVectorSearch, MinTrain: e.opts.VectorIndexMinSize}
+}
+
 // --- time travel ------------------------------------------------------------
 
 // viewCache keeps the most recently used time-travel snapshots. Building one
@@ -876,7 +889,7 @@ func (e *Engine) rebuild(n *namespace, asOf AsOf, stop func(*Record) bool) (*sta
 			if asOf.Time.Before(created) {
 				// Before the namespace's first record it was empty, and that
 				// is still known after compaction.
-				return newState(e.opts.StateHistory), nil
+				return e.newState(), nil
 			}
 			return nil, e.beforeHorizon(n, "as_of "+asOf.Time.Format(time.RFC3339Nano), oldest, oldestTS)
 		}
@@ -891,7 +904,7 @@ func (e *Engine) rebuild(n *namespace, asOf AsOf, stop func(*Record) bool) (*sta
 			(asOf.Time != nil && s.ts.After(*asOf.Time)) {
 			continue
 		}
-		loaded, h, err := readSnapshot(s.path, e.opts.StateHistory)
+		loaded, h, err := readSnapshot(s.path, e.opts.StateHistory, e.vectorConfig())
 		if err == nil && h.Seq != s.seq {
 			err = badSnapshot("holds record %d but is named for %d", h.Seq, s.seq)
 		}
@@ -906,7 +919,7 @@ func (e *Engine) rebuild(n *namespace, asOf AsOf, stop func(*Record) bool) (*sta
 			return nil, damagedWhileOpen(n.name, fmt.Errorf("no snapshot from which to rebuild the requested point can be read, "+
 				"and the log before record %d was compacted", first+1))
 		}
-		st = newState(e.opts.StateHistory)
+		st = e.newState()
 	}
 	if err := replay(n.log, st, stop); err != nil {
 		switch {

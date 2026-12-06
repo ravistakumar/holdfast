@@ -272,10 +272,23 @@ Holdfast is written in Go and has **no dependencies**: `go.mod` lists none.
 Where a simple structure is correct and fast enough for the first users, it
 was chosen, behind an interface so it can be replaced:
 
-- **Vectors**: an exact scan (`vector.Flat`). Accurate, no tuning, and fast
-  into the tens of thousands of vectors per namespace (measured: 0.6 ms over
-  10,000 256-dimension vectors, 3 ms over 50,000). An approximate index
-  (HNSW or similar) slots in behind `vector.Index`.
+- **Vectors**: an inverted-file index (`vector.IVF`) with no tuning knobs.
+  Below 20,000 vectors in a namespace, a search scans them all and is exact
+  (about 1 ms at 10,000). From 20,000, the index splits the vectors into
+  clusters with k-means, learned at the first search and relearned when the
+  count doubles or halves. A search reads clusters nearest first, and stops
+  when no remaining cluster can hold a better vector: each cluster knows its
+  angular radius, so the triangle inequality on the sphere bounds the best
+  score inside it. Where vectors cluster, as embeddings of varied texts do,
+  results are therefore exact and only a few percent of the vectors are
+  read. Where they do not, a search stops after reading half of them and the
+  result is approximate. Filtered searches have no such budget and stay
+  exact. The filter is asked only about a vector good enough to enter the
+  top k. The clustering depends only on the set of vectors, so a restart
+  answers the same way. `HOLDFAST_VECTOR_INDEX=exact` turns it off. HNSW
+  would be faster on very large namespaces, at the price of more memory, a
+  graph that depends on insertion order, and recall that suffers under
+  filters; it can slot in behind `vector.Index`.
 - **Search ranking**: Reciprocal Rank Fusion of the vector and keyword (BM25)
   rankings. It needs no tuning and no score calibration between the two.
 - **Embeddings**: a built-in hashing embedder so that search works with no
@@ -302,7 +315,7 @@ api/              the operation registry, schemas, and the policy hooks
 engine/           the storage engine: namespaces, log, state machine, queries
 embed/            embedders: hash (built in) and OpenAI-compatible
 internal/wal/     segmented, checksummed write-ahead log
-internal/vector/  vector index interface and the exact implementation
+internal/vector/  vector index interface, exact scan (Flat) and clustered index (IVF)
 internal/textindex/  BM25 keyword index
 internal/filter/  the metadata filter language
 docs/             api.md (generated) and the agent guide
@@ -343,7 +356,7 @@ permissive default, so the open-source server is complete without any of them.
 | `api.Meter` | Prometheus metrics | Usage metering, quotas, billing |
 | `server.Options.Middleware` | none | Rate limiting, tracing, request logging |
 | `embed.Embedder` | hash, OpenAI-compatible | Managed or in-process embedding models |
-| `vector.Index` | exact scan | Approximate indexes, hardware acceleration |
+| `vector.Index` | clustered index, exact below 20,000 vectors | Graph indexes (HNSW), disk-based indexes, hardware acceleration |
 
 Every operation passes through `api.Service.Call`, which is the single place
 that resolves the namespace, authorizes, runs, and reports to the meters and
@@ -436,7 +449,17 @@ Stated plainly, so that nobody finds them the hard way:
   namespaces write in parallel. A client with many records to write at once
   should still send them in one call.
 - **Filters are scans.** Metadata filters and state filters are evaluated per
-  record; there are no secondary indexes.
+  record; there are no secondary indexes. Vector search asks the filter only
+  about candidates good enough to rank, but keyword search asks about every
+  document that matches a query term.
+- **Vector search can be approximate.** In a namespace of 20,000 vectors or
+  more whose vectors do not form clusters, an unfiltered search reads half
+  of them and finds about 95% of the true nearest ten (measured on random
+  data; 99% on the hash embedder's vectors). Where vectors cluster it is
+  exact. `HOLDFAST_VECTOR_INDEX=exact` makes every search exact. The first
+  search after a namespace reaches 20,000 vectors, or doubles since, pays
+  for learning the clustering (about 0.1 to 0.3 s at 50,000 on the laptop
+  used below).
 - **Similar-name lookups are scans.** `entity_resolve` of a name that does not
   exist yet, and `entity_list`, look at every entity of the type (see the
   numbers below). Exact name and alias lookups do not.
@@ -468,7 +491,9 @@ are a sanity check, not a benchmark suite; run them on your own hardware.
 | `memory_add`, with `fsync=always`, 8 / 32 concurrent writers | 0.97 ms / 0.27 ms per write |
 | `state_put` / `state_get`, without the disk flush | 15 µs / 0.3 µs |
 | `event_append`, without the disk flush | 12 µs |
-| `memory_search` hybrid over 1,000 / 10,000 / 50,000 memories | 0.24 ms / 2.4 ms / 13 ms |
+| `memory_search` hybrid over 1,000 / 10,000 / 50,000 memories | 0.36 ms / 2.5 ms / 10 ms |
+| `memory_search` vector only over 1,000 / 10,000 / 50,000 memories | 0.13 ms / 1.0 ms / 2.1 ms (exact scan at 50,000: 4.0 ms) |
+| `memory_search` hybrid with a metadata filter, 1,000 / 10,000 / 50,000 | 0.40 ms / 5.2 ms / 38 ms |
 | Opening a namespace of 10,000 / 50,000 memories: replaying the log | 0.11 s / 0.61 s |
 | Opening it from a snapshot / a snapshot and 1,000 later records | 0.04 s / 0.06 s (10,000); 0.24 s / 0.25 s (50,000) |
 | Opening 10,000 memories with 100,000 records of history: log / snapshot | 1.2 s / 0.06 s |

@@ -37,6 +37,7 @@ type settings struct {
 	snapshotEvery string // records between snapshots, or "off"
 	retainFor     string // "all" or a duration
 	retainRecords string // "all" or a count
+	vectorIndex   string // "auto" or "exact"
 }
 
 // engineFlags registers the flags behind settings. Each defaults to its
@@ -51,6 +52,7 @@ func (c *cli) engineFlags(fs *flag.FlagSet, s *settings, defaultDir string) {
 	fs.StringVar(&s.dims, "embedder-dims", c.env("HOLDFAST_EMBEDDER_DIMS"), "embedding vector `size` ($HOLDFAST_EMBEDDER_DIMS)")
 	fs.StringVar(&s.snapshotEvery, "snapshot-every", c.envOr("HOLDFAST_SNAPSHOT_EVERY", "10000"), "write a snapshot of a namespace every this many `records`, so that opening it replays only what came after; off to disable ($HOLDFAST_SNAPSHOT_EVERY)")
 	fs.StringVar(&s.retainFor, "retain-for", c.envOr("HOLDFAST_RETAIN_FOR", "all"), "keep history readable (time travel, log_read) for this `duration`, such as 720h or 30d, and delete older log files; all keeps everything ($HOLDFAST_RETAIN_FOR)")
+	fs.StringVar(&s.vectorIndex, "vector-index", c.envOr("HOLDFAST_VECTOR_INDEX", "auto"), "auto reads only the clusters of vectors that can hold the nearest ones once a namespace has 20,000 vectors; exact always scans every vector ($HOLDFAST_VECTOR_INDEX)")
 	fs.StringVar(&s.retainRecords, "retain-records", c.envOr("HOLDFAST_RETAIN_RECORDS", "all"), "keep at least this many of each namespace's latest `records` readable, and delete older log files; all keeps everything ($HOLDFAST_RETAIN_RECORDS)")
 }
 
@@ -123,6 +125,14 @@ func (c *cli) open(s settings, logger *slog.Logger) (*engine.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
+	var exact bool
+	switch strings.ToLower(strings.TrimSpace(s.vectorIndex)) {
+	case "", "auto":
+	case "exact":
+		exact = true
+	default:
+		return nil, fmt.Errorf("--vector-index must be auto or exact, not %q", s.vectorIndex)
+	}
 	embedder, err := embed.New(cfg)
 	if err != nil {
 		return nil, err
@@ -130,6 +140,7 @@ func (c *cli) open(s settings, logger *slog.Logger) (*engine.Engine, error) {
 	return engine.Open(engine.Options{
 		Dir: s.dataDir, Embedder: embedder, Sync: sync, Logger: logger,
 		SnapshotEvery: every, RetainFor: retainFor, RetainRecords: retainRecords,
+		ExactVectorSearch: exact,
 	})
 }
 

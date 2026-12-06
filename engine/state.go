@@ -76,7 +76,8 @@ type state struct {
 	dims     int
 
 	mems      map[string]*Memory
-	vecs      vector.Index // nil until the namespace is bound to a vector space
+	vecs      vector.Index  // nil until the namespace is bound to a vector space
+	vecCfg    vector.Config // how vecs searches; see Options.ExactVectorSearch
 	text      *textindex.Index
 	memsByEnt map[string]map[string]struct{} // canonical entity ID -> memory IDs
 
@@ -249,7 +250,7 @@ func (s *state) applyMeta(img *metaImage) {
 		// with it, so the index starts over. The memories themselves stay.
 		s.vecs = nil
 		if img.Dims > 0 {
-			s.vecs = vector.NewFlat(img.Dims)
+			s.vecs = vector.NewIVF(img.Dims, s.vecCfg)
 		}
 	}
 	s.embedder, s.dims = img.Embedder, img.Dims

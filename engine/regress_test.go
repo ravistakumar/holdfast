@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/holdfast-db/holdfast/embed"
+	"github.com/holdfast-db/holdfast/internal/vector"
 )
 
 // Regression tests for defects found by review. Each one names the property
@@ -687,5 +688,67 @@ func TestConcurrentAcknowledgedWritesSurviveRestart(t *testing.T) {
 	}
 	if n := len(acked); n != writers*each {
 		t.Fatalf("%d writes acknowledged, want %d", n, writers*each)
+	}
+}
+
+// The vector index clusters a large namespace and then reads only part of
+// it. Its answers depend on the vectors alone, so a restarted process (which
+// reloads them from a snapshot or the log, in another order) answers the same
+// way, and on text the hash embedder clusters well they match an exact scan.
+func TestVectorIndexAnswersTheSameAfterRestart(t *testing.T) {
+	dir := t.TempDir()
+	opts := testOptions(dir)
+	opts.VectorIndexMinSize = 300
+	topics := []string{"billing invoice refund", "deploy cluster rollback", "login session password", "calendar meeting reminder"}
+	e := open(t, opts)
+	ns := e.Namespace("agent")
+	var inputs []MemoryInput
+	for i := 0; i < 800; i++ {
+		inputs = append(inputs, MemoryInput{Content: fmt.Sprintf("%s note %d", topics[i%len(topics)], i%37)})
+		if len(inputs) == 200 {
+			must(ns.AddMemories(ctx, inputs))(t)
+			inputs = nil
+		}
+	}
+	search := func(e *Engine) string {
+		t.Helper()
+		r := must(e.Namespace("agent").Read(AsOf{}))(t)
+		var out []string
+		for _, q := range []string{"refund an invoice", "rollback the deploy", "meeting reminder note 5"} {
+			res := must(r.SearchMemories(ctx, MemoryQuery{Query: q, Mode: ModeVector, Limit: 10}))(t)
+			for _, h := range res.Memories {
+				out = append(out, fmt.Sprintf("%s %.5f", h.ID, *h.VectorScore))
+			}
+		}
+		return strings.Join(out, "\n")
+	}
+	clusters := func(e *Engine) int {
+		t.Helper()
+		ns := must(e.open("agent", false))(t)
+		ns.mu.RLock()
+		defer ns.mu.RUnlock()
+		return ns.st.vecs.(*vector.IVF).Clusters()
+	}
+	live := search(e)
+	if n := clusters(e); n < 10 {
+		t.Fatalf("the index has %d clusters; the test needs it clustered", n)
+	}
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	e = open(t, opts)
+	if got := search(e); got != live {
+		t.Fatalf("answers changed after a restart\n--- live ---\n%s\n--- restarted ---\n%s", live, got)
+	}
+	if n := clusters(e); n < 10 {
+		t.Fatalf("after a restart the index has %d clusters", n)
+	}
+	e.Close()
+	exactOpts := opts
+	exactOpts.ExactVectorSearch = true
+	e = open(t, exactOpts)
+	if got := search(e); got != live {
+		t.Fatalf("clustered search differs from an exact scan\n--- clustered ---\n%s\n--- exact ---\n%s", live, got)
 	}
 }
