@@ -4,7 +4,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 MODULE_NOW := github.com/ravistakumar/holdfast
 
 .DEFAULT_GOAL := help
-.PHONY: help build run test lint fmt docs sdk check e2e docker clean rename-module demo usage bench
+.PHONY: help build run test lint fmt docs sdk check e2e docker clean rename-module demo usage bench release-check dist
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -22,6 +22,12 @@ bench: ## Run the benchmarks behind docs/benchmarks.md (slow; run it on an idle 
 	go test -run '^$$' -bench 'BenchmarkIVF' -benchtime 200x -v ./internal/vector/
 	go test -count=1 -run 'TestIVFRecall' -v ./internal/vector/
 	@uptime
+
+release-check: ## Check that the SDKs, server.json, the Dockerfile label and CHANGELOG agree on the version
+	python3 scripts/release_check.py
+
+dist: ## Build the release archives and SHA256SUMS into ./dist, as the release workflow does
+	python3 scripts/release_build.py $(patsubst v%,%,$(VERSION))
 
 demo: ## Kill an agent mid-task with SIGKILL and watch the next session resume it (no network)
 	go run ./examples/demo

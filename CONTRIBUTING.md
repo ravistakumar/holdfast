@@ -128,6 +128,10 @@ before the solution.
 
 Security problems are reported privately: see [`SECURITY.md`](SECURITY.md).
 
+## Releases
+
+Maintainers cut releases as described in [`docs/releasing.md`](docs/releasing.md).
+
 ## Conduct
 
 Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).

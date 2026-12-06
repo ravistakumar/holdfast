@@ -1,0 +1,138 @@
+name: Publish SDKs
+
+# Publishes holdfast-sdk to PyPI and npm from a released tag, with trusted
+# publishing (OIDC): no tokens are stored in this repository. Run it by hand
+# once the GitHub release for the tag is published. Each registry has to
+# trust this workflow first:
+#   - PyPI: a (pending) trusted publisher for the project holdfast-sdk, owner
+#     ravistakumar, repository holdfast, workflow publish-sdks.yml,
+#     environment pypi.
+#   - npm: trusted publishing is configured on an existing package, so the
+#     first version is published by hand; then add a trusted publisher for
+#     holdfast-sdk with workflow publish-sdks.yml and environment npm.
+# Until then the publish jobs fail at authentication and publish nothing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Released tag to publish, for example v0.1.0"
+        required: true
+      registries:
+        description: "Where to publish"
+        type: choice
+        options: [both, pypi, npm]
+        default: both
+
+permissions: {}
+
+concurrency:
+  group: publish-sdks
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: The tag is a version and its release is published
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::$TAG is not a version tag such as v0.1.0"; exit 1
+          fi
+          draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [ "$draft" != false ]; then
+            echo "::error::publish the GitHub release for $TAG before the SDKs"; exit 1
+          fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - name: The tag, the SDKs and the changelog agree
+        env:
+          TAG: ${{ inputs.tag }}
+        run: python3 scripts/release_check.py "$TAG"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.x"
+      # The SDKs' test suites need a running server; CI's e2e job runs them
+      # on every push, the tagged commit included. Here the packages are
+      # built, checked and installed from what will be uploaded.
+      - name: Build and check the Python package
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build sdk/python --outdir dist/python
+          python -m twine check --strict dist/python/*
+          python -m venv "$RUNNER_TEMP/try"
+          "$RUNNER_TEMP/try/bin/pip" install dist/python/*.whl
+          (cd "$RUNNER_TEMP" && try/bin/python -c 'import holdfast, sys; assert holdfast.__version__ == sys.argv[1], holdfast.__version__' "${TAG#v}")
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+      - name: Build and pack the TypeScript package
+        working-directory: sdk/typescript
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          mkdir -p ../../dist/npm
+          npm pack --pack-destination ../../dist/npm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-packages
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  pypi:
+    name: Publish to PyPI
+    needs: build
+    if: inputs.registries != 'npm'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/holdfast-sdk/
+    permissions:
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-packages
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/python/
+
+  npm:
+    name: Publish to npm
+    needs: build
+    if: inputs.registries != 'pypi'
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/holdfast-sdk
+    permissions:
+      id-token: write # trusted publishing, and provenance
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-packages
+          path: dist
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+          # No registry-url: that writes an .npmrc for token authentication,
+          # and trusted publishing needs none.
+      - name: Publish
+        run: |
+          # Trusted publishing needs npm 11.5.1 or newer.
+          npm --version
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a==11&&(b>5||(b==5&&c>=1)))?0:1)' "$(npm --version)" \
+            || { echo "::error::npm $(npm --version) is too old for trusted publishing"; exit 1; }
+          npm publish dist/npm/holdfast-sdk-*.tgz --access public
