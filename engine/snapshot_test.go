@@ -29,6 +29,12 @@ func copyDir(t *testing.T, src, dst string) {
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o700)
 		}
+		if rel == "LOCK" {
+			// The running engine holds it (on Windows, so exclusively that it
+			// cannot even be read), and a crash releases it: a copy standing
+			// for the directory after a crash has none, and opening makes one.
+			return nil
+		}
 		in, err := os.Open(path)
 		if err != nil {
 			return err

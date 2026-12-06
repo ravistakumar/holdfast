@@ -370,19 +370,34 @@ func decodeArgs(raw json.RawMessage, dst any, schema *Schema) error {
 func describeDecodeError(err error, schema *Schema) *engine.Error {
 	var typeErr *json.UnmarshalTypeError
 	if errors.As(err, &typeErr) && typeErr.Field != "" {
+		field := jsonPath(typeErr.Field)
 		want := "a different type"
-		top, _, _ := strings.Cut(typeErr.Field, ".")
-		if p := schema.Property(top); p != nil && top == typeErr.Field {
+		top, _, _ := strings.Cut(field, ".")
+		if p := schema.Property(top); p != nil && top == field {
 			want = p.TypeName()
 		}
-		return engine.Errorf(engine.CodeInvalidArgument, "field %q must be %s, but a JSON %s was given", typeErr.Field, want, typeErr.Value).
-			With("field", typeErr.Field)
+		return engine.Errorf(engine.CodeInvalidArgument, "field %q must be %s, but a JSON %s was given", field, want, typeErr.Value).
+			With("field", field)
 	}
 	msg := strings.TrimPrefix(err.Error(), "json: ")
 	if strings.Contains(msg, "parsing time") {
 		return engine.Errorf(engine.CodeInvalidArgument, "timestamps must be RFC 3339, for example 2026-01-31T09:00:00Z (%s)", msg)
 	}
 	return engine.Errorf(engine.CodeInvalidArgument, "arguments could not be read: %s", msg)
+}
+
+// jsonPath turns json.UnmarshalTypeError.Field into the path a caller wrote.
+// Some Go versions (1.24.0 among them) put the Go type's name in front of it,
+// as in "MemoryQuery.limit"; Go type names start with a capital letter and
+// this API's field names never do, so leading segments that do are dropped.
+func jsonPath(field string) string {
+	for {
+		head, rest, ok := strings.Cut(field, ".")
+		if !ok || head == "" || head[0] < 'A' || head[0] > 'Z' {
+			return field
+		}
+		field = rest
+	}
 }
 
 // closest returns the candidate most like name, if any is close enough to be

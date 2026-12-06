@@ -1,0 +1,5 @@
+# Check text files out with LF on every platform. Generated files
+# (docs/api.md, the SDKs' generated code) are compared byte for byte with
+# what the generator produces, which uses LF, so a CRLF checkout on Windows
+# would make those tests fail.
+* text=auto eol=lf

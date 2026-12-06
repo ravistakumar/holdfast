@@ -724,7 +724,19 @@ def part_compaction():
     nsdir = os.path.join(data, "namespaces", ns)
 
     def on_disk():
-        return [f for f in os.listdir(nsdir) if secret.encode() in open(os.path.join(nsdir, f), "rb").read()]
+        """Files of the namespace that contain the secret. A background snapshot
+        may finish (its .tmp file renamed) or be cleaned up between listing the
+        directory and reading a file; a file that is gone holds nothing. A .tmp
+        that is still there is read like any other file."""
+        found = []
+        for f in os.listdir(nsdir):
+            try:
+                with open(os.path.join(nsdir, f), "rb") as fh:
+                    if secret.encode() in fh.read():
+                        found.append(f)
+            except FileNotFoundError:
+                pass
+        return found
     check("a deleted memory is still in the log before compaction passes it", on_disk(), os.listdir(nsdir))
     for _ in range(3):
         for i in range(25):

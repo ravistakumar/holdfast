@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -368,5 +369,23 @@ func TestReferenceIsUpToDate(t *testing.T) {
 	}
 	if string(got) != want {
 		t.Fatalf("%s is out of date with the operation registry; run `make docs`", path)
+	}
+}
+
+// encoding/json names the field of a type error differently across Go
+// versions: 1.24.0 prefixes the Go type ("MemoryQuery.limit"), later ones do
+// not. The message must be the same on every Go version go.mod allows.
+func TestTypeErrorNamesTheJSONField(t *testing.T) {
+	schema := SchemaOf(reflect.TypeOf(engine.MemoryQuery{}), true)
+	for _, tc := range []struct{ field, structName, want string }{
+		{"limit", "MemoryQuery", `field "limit" must be integer, but a JSON string was given`},
+		{"MemoryQuery.limit", "MemoryQuery", `field "limit" must be integer, but a JSON string was given`},
+		{"entity.type", "EntityRef", `field "entity.type" must be a different type`},
+		{"MemoryQuery.EntityRef.entity.type", "EntityRef", `field "entity.type" must be a different type`},
+	} {
+		err := &json.UnmarshalTypeError{Value: "string", Type: reflect.TypeOf(0), Field: tc.field, Struct: tc.structName}
+		if e := describeDecodeError(err, schema); !strings.Contains(e.Message, tc.want) {
+			t.Errorf("Field %q: got %q, want it to contain %q", tc.field, e.Message, tc.want)
+		}
 	}
 }
