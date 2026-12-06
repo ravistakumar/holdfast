@@ -23,6 +23,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -53,6 +54,10 @@ type staticKey struct {
 	digest [sha256.Size]byte
 }
 
+// keyName is what a key's name may look like. Names are logged and recorded
+// as the author of writes.
+var keyName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
 // ParseKeys builds a StaticKeys from a comma-separated list of keys, each
 // optionally named: "s3cret" or "ci:s3cret,laptop:0ther". The name identifies
 // the key in logs and as the actor of its writes; the secret never appears
@@ -74,6 +79,11 @@ func ParseKeys(spec string) (Authenticator, error) {
 		}
 		if name == "" || len(secret) < 8 {
 			return nil, errors.New("each API key needs at least 8 characters, optionally prefixed with a name and a colon")
+		}
+		if !keyName.MatchString(name) {
+			// Most likely a key with a colon in it. Splitting it would log
+			// its first part as the name and check only the rest.
+			return nil, errors.New("an API key's name may use only letters, digits, '.', '_' and '-' (at most 64); a key that contains a colon must be given a name: name:key")
 		}
 		keys = append(keys, staticKey{name: name, digest: sha256.Sum256([]byte(secret))})
 	}

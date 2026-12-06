@@ -229,7 +229,11 @@ func TestParseKeys(t *testing.T) {
 			t.Errorf("ParseKeys(%q) = %v, %v; want a nil Authenticator, which means no authentication", spec, keys, err)
 		}
 	}
-	for _, spec := range []string{"short", "name:short", ":s3cret-one", "good-enough-key,bad"} {
+	// A name is logged and recorded as the author of writes, so it must look
+	// like one: a key with a colon in it is refused, not split, which would
+	// put the part before the colon in the logs and check only the rest.
+	for _, spec := range []string{"short", "name:short", ":s3cret-one", "good-enough-key,bad",
+		"Zm9v+YmFy/:c2VjcmV0LXRhaWw=", "a b:s3cret-one"} {
 		if _, err := ParseKeys(spec); err == nil {
 			t.Errorf("ParseKeys(%q) should fail", spec)
 		}
