@@ -424,6 +424,26 @@ the extension interfaces already in the code (`server.Authenticator`,
 engine. Stating this now is deliberate: the line between open core and paid
 extensions is set before anyone depends on it, not moved afterwards.
 
+## How this was built
+
+With coding agents, and the commit history says so: the `Co-Authored-By`
+lines name Claude. What stands behind the code:
+
+- **A replay test.** State changes only through the log, and
+  `TestReplayReproducesLiveState` fails unless state rebuilt from the log is
+  exactly the state the live engine had ([`AGENTS.md`](AGENTS.md)).
+- **Executed documentation.** `make e2e` starts the real binary, runs every
+  command and code block in this README, the agent guide and the MCP example
+  exactly as printed, kills the server in the middle of writing and restarts
+  it on the same data.
+- **Fuzzed parsers** for the log, snapshots and filters, and the crash demo
+  at the top of this page runs as a test on every `make check`.
+- **Reproducible numbers.** `make bench` reruns the benchmarks, and
+  [docs/benchmarks.md](docs/benchmarks.md) says how far to trust them.
+
+It is still a `v0`: [what is not there yet](#what-is-not-there-yet) lists its
+edges.
+
 ## Contributing
 
 Contributions are welcome, from people and from AI coding agents.
