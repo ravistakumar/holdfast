@@ -1136,3 +1136,125 @@ func TestGroupCommitUnderLoad(t *testing.T) {
 		}
 	}
 }
+
+// copyDir copies the segment files of src into a new temporary directory, so
+// that a test can open (and so possibly modify) a committed fixture.
+func copyDir(t *testing.T, src string) string {
+	t.Helper()
+	dst := t.TempDir()
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		b, err := os.ReadFile(filepath.Join(src, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dst, e.Name()), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dst
+}
+
+// A log written by Holdfast 0.1.0 (40 records in segments of 128 bytes, made
+// with that release's wal package) opens, reads back and takes new records.
+// Every later version must keep reading it: the release notes promise so.
+func TestReadsTheV010Format(t *testing.T) {
+	dir := copyDir(t, filepath.Join("testdata", "v0.1.0"))
+	l := mustOpen(t, dir, Options{SegmentSize: 128})
+	checkRecords(t, readAll(t, l), 40)
+	appendN(t, l, 40, 10)
+	l.Close()
+	l = mustOpen(t, dir, Options{SegmentSize: 128})
+	checkRecords(t, readAll(t, l), 50)
+}
+
+// Segment names are the record counts that open trusts without reading the
+// records. A name out of sequence, beyond any reachable index or repeated
+// is refused at open, before it can become the log's length.
+func TestMisnamedSegmentIsRefused(t *testing.T) {
+	cases := []struct {
+		name string
+		mess func(t *testing.T, dir string, files []segmentFile)
+	}{
+		{"a closed segment's successor claims too many records", func(t *testing.T, dir string, files []segmentFile) {
+			// The segment after the first claims to start far beyond what the
+			// first one's size can hold.
+			rename(t, dir, files[1].name, fmt.Sprintf("%020d%s", uint64(1)<<40, segmentSuffix))
+		}},
+		{"the largest uint64 next to the first segment", func(t *testing.T, dir string, files []segmentFile) {
+			rename(t, dir, files[len(files)-1].name, "18446744073709551615"+segmentSuffix)
+		}},
+		{"a single segment beyond the largest index", func(t *testing.T, dir string, files []segmentFile) {
+			for _, f := range files[1:] {
+				if err := os.Remove(filepath.Join(dir, f.name)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rename(t, dir, files[0].name, fmt.Sprintf("%d%s", maxIndex+1, segmentSuffix))
+		}},
+		{"two names for the same first record", func(t *testing.T, dir string, files []segmentFile) {
+			b, err := os.ReadFile(filepath.Join(dir, files[1].name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			short := strings.TrimLeft(strings.TrimSuffix(files[1].name, segmentSuffix), "0") + segmentSuffix
+			if err := os.WriteFile(filepath.Join(dir, short), b, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			opts := Options{SegmentSize: 128}
+			l := mustOpen(t, dir, opts)
+			appendN(t, l, 0, 40)
+			l.Close()
+			files, err := segmentFiles(dir)
+			if err != nil || len(files) < 3 {
+				t.Fatalf("segmentFiles: %v (found %d)", err, len(files))
+			}
+			c.mess(t, dir, files)
+			if l, err := Open(dir, opts); !errors.Is(err, ErrCorrupt) {
+				if err == nil {
+					l.Close()
+				}
+				t.Fatalf("Open error = %v, want ErrCorrupt", err)
+			}
+		})
+	}
+}
+
+func rename(t *testing.T, dir, from, to string) {
+	t.Helper()
+	if err := os.Rename(filepath.Join(dir, from), filepath.Join(dir, to)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A log at the largest supported index refuses further records instead of
+// letting the index wrap around to 0.
+func TestIndexNeverWraps(t *testing.T) {
+	dir := t.TempDir()
+	l := mustOpen(t, dir, Options{})
+	l.Close()
+	files, _ := segmentFiles(dir)
+	rename(t, dir, files[0].name, fmt.Sprintf("%020d%s", maxIndex-1, segmentSuffix))
+
+	l = mustOpen(t, dir, Options{})
+	if idx, err := l.Append(record(0)); err != nil || idx != maxIndex-1 {
+		t.Fatalf("Append = %d, %v; want %d, nil", idx, err, maxIndex-1)
+	}
+	if _, err := l.Append(record(1)); !errors.Is(err, ErrLogFull) {
+		t.Fatalf("Append past the largest index: error = %v, want ErrLogFull", err)
+	}
+	if _, err := l.Append(); err != nil {
+		t.Fatalf("an empty Append at the largest index: %v", err)
+	}
+	if got := l.Len(); got != maxIndex {
+		t.Fatalf("Len = %d, want %d", got, maxIndex)
+	}
+}

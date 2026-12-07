@@ -7,6 +7,17 @@ change the API; the log format stays readable by every later version.
 
 ## [Unreleased]
 
+### Fixed
+
+- A log segment file whose name is out of sequence (for example
+  `18446744073709551615.wal` next to the first segment), repeats another's
+  index, or lies beyond any index a log can reach is now refused when the
+  namespace opens, with an error that names the file. Before, such a log
+  opened with a wrong record count and the damage showed only when the
+  records were read; a record index could also wrap around. Logs that
+  Holdfast wrote open as before; a log written by 0.1.0 is now part of the
+  test suite.
+
 ## [0.1.0] - 2026-12-06
 
 The first public release.

@@ -20,7 +20,11 @@
 // Opening a log validates its last segment, the only one a crash can have
 // left half-written. Earlier segments were flushed in full before the next
 // one was started; their record counts follow from the segment names, and
-// their records are checked when they are first read.
+// their records are checked when they are first read. Because those counts
+// are trusted before the records are read, the names are checked first: no
+// two may name the same index, none may lie beyond the largest index a log
+// can reach, and none may imply that the segment before it holds more
+// records than its size allows.
 //
 // Durability contract:
 //
@@ -75,7 +79,18 @@ const (
 	MaxRecordSize = 32 << 20
 	// DefaultSyncInterval is the background fsync period under SyncInterval.
 	DefaultSyncInterval = 200 * time.Millisecond
+
+	// maxIndex bounds record indexes, and so segment names. No log comes near
+	// it (2^62 records of at least minFrameSize bytes each), and staying far
+	// below 2^64 means index arithmetic can never wrap around.
+	maxIndex = uint64(1) << 62
+	// minFrameSize is the smallest frame: a header and a one-byte record.
+	minFrameSize = frameHeaderSize + 1
 )
+
+// ErrLogFull is returned when appending would take the log past the largest
+// record index it supports. No real log gets there.
+var ErrLogFull = errors.New("wal: log has reached the largest supported record index")
 
 var (
 	// ErrCorrupt reports damage that recovery must not repair on its own.
@@ -324,6 +339,17 @@ func Open(dir string, opts Options) (*Log, error) {
 	}
 	for i, sf := range files {
 		path := filepath.Join(dir, sf.name)
+		// Segment names are the only record counts read at open, so they are
+		// checked before anything is derived from them: Holdfast writes each
+		// index once, far below maxIndex.
+		if sf.first > maxIndex {
+			return nil, fmt.Errorf("%w: segment %s starts at record %d, beyond the largest index a log can reach (%d); the file is misnamed",
+				ErrCorrupt, sf.name, sf.first, maxIndex)
+		}
+		if i > 0 && sf.first == files[i-1].first {
+			return nil, fmt.Errorf("%w: segments %s and %s both start at record %d; one of them is misnamed",
+				ErrCorrupt, files[i-1].name, sf.name, sf.first)
+		}
 		if i < len(files)-1 {
 			// A closed segment: its records end where the next one starts.
 			// Only its header is checked now; its records when first read.
@@ -348,6 +374,10 @@ func Open(dir string, opts Options) (*Log, error) {
 		l.count += seg.count
 		l.bytes += seg.size
 		l.dropped += dropped
+	}
+	if l.count > maxIndex {
+		return nil, fmt.Errorf("%w: %s: the log ends at record %d, beyond the largest index a log can reach (%d); a segment is misnamed",
+			ErrCorrupt, dir, l.count, maxIndex)
 	}
 
 	if len(l.segments) == 0 {
@@ -426,7 +456,16 @@ func closedSegment(path string, first, next uint64) (*segment, error) {
 	if err := checkHeader(f, path, info.Size()); err != nil {
 		return nil, err
 	}
-	return &segment{path: path, first: first, count: next - first, size: info.Size()}, nil
+	// The count comes from the next segment's name. Every record takes at
+	// least minFrameSize bytes, so the file's size bounds how many it can
+	// hold; a count beyond that means a misnamed or missing segment, and is
+	// refused before it can become the log's length.
+	count := next - first
+	if most := uint64(info.Size()-headerSize) / minFrameSize; count > most {
+		return nil, fmt.Errorf("%w: %s: the next segment's name says this one holds %d records, but at %d bytes it can hold at most %d (is a segment missing or misnamed?)",
+			ErrCorrupt, path, count, info.Size(), most)
+	}
+	return &segment{path: path, first: first, count: count, size: info.Size()}, nil
 }
 
 // segmentFiles lists the segment files in dir in log order. Files that are
@@ -835,6 +874,9 @@ func (l *Log) Enqueue(payloads ...[]byte) (uint64, error) {
 	first := l.count + l.queued
 	if len(payloads) == 0 {
 		return first, nil
+	}
+	if uint64(len(payloads)) > maxIndex-first {
+		return 0, ErrLogFull
 	}
 	b := pendingBatch{payloads: payloads, total: total}
 	if l.opts.Sync != SyncAlways {
