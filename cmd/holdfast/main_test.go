@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -637,6 +639,49 @@ func TestVersionFrom(t *testing.T) {
 	for _, c := range cases {
 		if got := versionFrom(c.linked, c.module); got != c.want {
 			t.Errorf("versionFrom(%q, %q) = %q, want %q", c.linked, c.module, got, c.want)
+		}
+	}
+}
+
+// Every setting holdfast serve reads is in the README's configuration table,
+// which scripts/e2e.py also holds docker-compose.yml and .env.example to.
+// A new flag that is not documented there fails here.
+func TestEverySettingIsInTheReadme(t *testing.T) {
+	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, table, ok := strings.Cut(string(readme), "| Variable | Default | Meaning |")
+	if !ok {
+		t.Fatal("README.md has no configuration table")
+	}
+	table, _, _ = strings.Cut(table, "\n\n")
+	documented := map[string]bool{}
+	for _, row := range strings.Split(table, "\n") {
+		cells := strings.Split(row, "|")
+		if len(cells) < 2 {
+			continue
+		}
+		var first string
+		for _, m := range regexp.MustCompile("`([A-Z_]+)`").FindAllStringSubmatch(cells[1], -1) {
+			name := m[1]
+			if strings.HasPrefix(name, "_") { // `HOLDFAST_EMBEDDER_URL` `_MODEL`
+				name = first[:strings.LastIndex(first, "_")] + name
+			} else {
+				first = name
+			}
+			documented[name] = true
+		}
+	}
+	h := newHarness(t)
+	help := h.ok("serve", "--help").stdout
+	read := regexp.MustCompile(`\$(HOLDFAST_[A-Z_]+)`).FindAllStringSubmatch(help, -1)
+	if len(read) < 10 {
+		t.Fatalf("found only %d settings in serve --help:\n%s", len(read), help)
+	}
+	for _, m := range read {
+		if !documented[m[1]] {
+			t.Errorf("serve reads $%s, but the README's configuration table does not list it", m[1])
 		}
 	}
 }

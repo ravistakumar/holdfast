@@ -287,6 +287,28 @@ def compose_environment():
     return {m.group(1): m.group(2) for m in re.finditer(pattern, text, flags=re.M)}
 
 
+def readme_settings():
+    """The settings in the README's configuration table, the one list of them.
+
+    A row may name several: `HOLDFAST_EMBEDDER_URL` `_MODEL` means
+    HOLDFAST_EMBEDDER_URL and HOLDFAST_EMBEDDER_MODEL."""
+    text = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+    table = text.split("| Variable | Default | Meaning |", 1)[1].split("\n\n", 1)[0]
+    names = []
+    for row in table.splitlines()[2:]:
+        tokens = re.findall(r"`([A-Z_]+)`", row.split("|")[1])
+        for token in tokens:
+            if token.startswith("_"):
+                token = tokens[0].rsplit("_", 1)[0] + token
+            names.append(token)
+    return names
+
+
+# Settings the README lists that Compose does not pass: the image sets the
+# address and the data directory itself.
+NOT_IN_COMPOSE = {"HOLDFAST_ADDR", "HOLDFAST_DATA_DIR"}
+
+
 # ---- the checks ---------------------------------------------------------------
 
 
@@ -792,8 +814,15 @@ def part_defaults():
     global url
     section(f"defaults as shipped: the Compose file's environment, on localhost:{DEFAULT_PORT}")
     env = compose_environment()
-    check("docker-compose.yml passes 16 settings, each with a default",
-          lambda: len(env) == 16 and env["HOLDFAST_FSYNC"] == "always" and env["HOLDFAST_RETAIN_FOR"] == "all" and env["HOLDFAST_MCP_TOOLS"] == "core" and env["HOLDFAST_EMBEDDER"] == "hash" and env["HOLDFAST_API_KEYS"] == "", env)
+    documented = set(readme_settings()) - NOT_IN_COMPOSE
+    check(f"docker-compose.yml passes the {len(documented)} settings the README lists (all but the address and data directory), each with a default",
+          lambda: set(env) == documented, {"missing": sorted(documented - set(env)), "not in the README": sorted(set(env) - documented)})
+    example = open(os.path.join(ROOT, ".env.example"), encoding="utf-8").read()
+    check(".env.example mentions every setting Compose passes",
+          lambda: all(re.search(rf"^#? ?{name}=", example, flags=re.M) for name in env),
+          [name for name in sorted(env) if not re.search(rf"^#? ?{name}=", example, flags=re.M)])
+    check("Compose's defaults are the shipped ones",
+          lambda: env["HOLDFAST_FSYNC"] == "always" and env["HOLDFAST_RETAIN_FOR"] == "all" and env["HOLDFAST_MCP_TOOLS"] == "core" and env["HOLDFAST_EMBEDDER"] == "hash" and env["HOLDFAST_API_KEYS"] == "", env)
     if not port_free(DEFAULT_PORT):
         print(f"        skipped: port {DEFAULT_PORT} is in use on this machine")
         return
