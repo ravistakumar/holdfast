@@ -47,7 +47,13 @@ These need the maintainer's own accounts and cannot be done from CI.
    that `make release-check` lists, and make the install instructions in
    the README, `docs/running.md` and the SDK READMEs match what will ship.
    `make check`, then commit.
-2. Optionally, run `release.yml` by hand on `main` (dry run).
+2. Run `release.yml` by hand on `main` (dry run). It is optional only when
+   neither `release.yml` nor `publish-sdks.yml` has changed since the last
+   release, since both run only on a tag or by hand and CI never exercises
+   them. **For the release after 0.1.0 it is required:** the actions both
+   use were moved to new major versions after 0.1.0 shipped. Only the dry
+   run checks `release.yml`. `publish-sdks.yml` is checked for the first
+   time when it runs for that release, so watch its build job.
 3. `git tag -s vX.Y.Z -m "Holdfast X.Y.Z"` and `git push origin vX.Y.Z`.
 4. Wait for `release.yml`. Check the draft release, its archives and
    checksums, and the image; replace the notes with the release notes.
