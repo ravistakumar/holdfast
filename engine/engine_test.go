@@ -1309,6 +1309,31 @@ func TestMaxNamespaces(t *testing.T) {
 		t.Fatalf("write creating d above a lowered limit: %v, want failed_precondition", err)
 	}
 
+	// A directory without records (what a refused first write leaves) is not
+	// a namespace: a read neither loads it, which would hold a file open
+	// outside the count, nor makes room for it, and a write to it needs room.
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "namespaces", "empty"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	opts.MaxNamespaces = 2
+	e = open(t, opts)
+	if st := statsOf(t, reader(t, e.Namespace("empty"))); st.Exists {
+		t.Fatalf("reading an empty directory: %+v", st)
+	}
+	e.mu.Lock()
+	_, loaded := e.slots["empty"]
+	_, counted := e.known["empty"]
+	e.mu.Unlock()
+	if loaded || counted {
+		t.Fatalf("a read of an empty directory loaded it (%v) or counted it (%v)", loaded, counted)
+	}
+	if err := add(e, "empty"); CodeOf(err) != CodeFailedPrecondition {
+		t.Fatalf("write to an empty directory at the limit: %v, want failed_precondition", err)
+	}
+
 	// Zero means no limit.
 	if err := e.Close(); err != nil {
 		t.Fatal(err)

@@ -239,15 +239,19 @@ func (e *Engine) open(name string, create bool) (*namespace, error) {
 		return sl.ns, sl.err
 	}
 	dir := e.nsDir(name)
-	if !create {
-		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-			e.mu.Unlock()
-			return nil, nil
-		}
+	if !create && wal.Empty(dir) {
+		// Nothing was ever written here. A directory without a record (left
+		// by a rejected first write) is not a namespace either: a read does
+		// not load it, so it holds no file open and needs no room under
+		// MaxNamespaces, which counts the same way.
+		e.mu.Unlock()
+		return nil, nil
 	}
 	// Every namespace that is loaded keeps its log file open, so the limit
 	// on namespaces is also what bounds open files. Namespaces that already
 	// exist always open, even if the limit was lowered below their number.
+	// A namespace whose first write was refused stays loaded, and so stays
+	// counted, until the engine closes.
 	if _, ok := e.known[name]; !ok {
 		if create && e.opts.MaxNamespaces > 0 && len(e.known) >= e.opts.MaxNamespaces {
 			e.mu.Unlock()
