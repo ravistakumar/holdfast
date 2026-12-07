@@ -57,14 +57,19 @@ Knowing the intended trust model helps tell a vulnerability from a setting.
   cut short, and in your backups. Deleting a namespace removes its directory
   at once. For erasure you can prove, use an encrypted volume and destroy
   its key.
-- **Past values stay readable.** `log_read` returns every change with its
+- **Deleting does not hide a value from time travel, and that is by
+  design.** The log is the record of what happened, and whoever can read a
+  namespace can read its past. `log_read` returns every change with its
   complete value, which is why it is not offered to agents over MCP unless
-  the operator sets `HOLDFAST_MCP_TOOLS=admin`. The read operations in the
-  default `core` set also accept `as_of` and `as_of_seq`, so an agent can
+  the operator sets `HOLDFAST_MCP_TOOLS=admin`. But the read operations in
+  the default `core` set accept `as_of` and `as_of_seq`, so an agent can
   still read a value as it was before it was changed or deleted, one key or
   query at a time. Withholding `log_read` stops agents from browsing the
-  history; it does not hide deleted data from them. Data an agent must not
-  see again has to be gone from the history, as described above.
+  history; it does not hide deleted data from them. Today, data an agent
+  must never see again has to be gone from the history: retention, as
+  described above, or deleting the namespace. Keep such data out of
+  namespaces agents can read. A command that purges one value from the
+  history is planned.
 - **`HOLDFAST_MCP_TOOLS` is a ceiling on what agents are offered.** An MCP
   connection gets that tool set, may ask for a smaller one with `?tools=`, and
   is refused if it asks for a larger one; a tool outside the set cannot be

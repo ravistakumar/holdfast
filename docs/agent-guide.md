@@ -212,6 +212,12 @@ includes a write that lands while it runs. To read several things at one
 consistent point, take the `seq` from the first response and pass it as
 `as_of_seq` to the rest.
 
+Deleting does not erase the past: a read with `as_of` from before a
+`memory_delete` or `state_delete` still returns the deleted value. That is
+intended (the history is the record of what happened), and it matters to
+operators: anything an agent can read now, it can read later too, unless the
+server's retention has removed it. See [`SECURITY.md`](../SECURITY.md).
+
 **IDs.** Server-generated IDs are prefixed by kind: `mem_`, `evt_`, `ent_`.
 Every record carries `seq`, its position in the namespace's log.
 

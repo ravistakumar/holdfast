@@ -18,6 +18,15 @@ change the API; the log format stays readable by every later version.
   In the Go `engine` package it is `Options.MaxNamespaces` (zero, the
   default there, means no limit).
 
+### Changed
+
+- The documentation now says plainly that time travel showing deleted
+  values is intended: an agent that can read a namespace, including over
+  MCP with the default `core` tools, can read a deleted value with `as_of`.
+  README, SECURITY.md and the agent guide describe what removes it
+  (retention, deleting the namespace); a command that purges one value
+  from the history is planned.
+
 ### Fixed
 
 - A log segment file whose name is out of sequence (for example
