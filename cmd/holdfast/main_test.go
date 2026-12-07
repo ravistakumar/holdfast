@@ -609,6 +609,7 @@ func TestBadSettingIsInvalidArgument(t *testing.T) {
 		"HOLDFAST_EMBEDDER":       "magic",
 		"HOLDFAST_SNAPSHOT_EVERY": "-3",
 		"HOLDFAST_VECTOR_INDEX":   "fast",
+		"HOLDFAST_MAX_NAMESPACES": "0",
 	} {
 		h := newHarness(t)
 		h.env[name] = value

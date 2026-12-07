@@ -94,11 +94,14 @@ embedding 16384 dimensions; a batch 256 records; a search 100 results;
 `$nin` and 8 levels of nesting. Request headers must arrive within 10 seconds and a
 whole request body within a minute; idle connections close after two.
 
-What is not bounded per caller: how many namespaces exist, how much each one
-holds, and so how much memory and disk the server uses, since all state is
-kept in memory and the log on disk. Each namespace written to since the
-server started keeps an open file until it stops, so very many namespaces
-can also exhaust the process's file descriptors. A filter's cost grows with
+How many namespaces exist is bounded for the whole server, not per caller:
+`HOLDFAST_MAX_NAMESPACES` (default 10,000) refuses the write that would
+create one more. Each namespace used since the server started keeps an open
+file and its state in memory until it stops, so this limit is also what
+keeps a client from exhausting the process's file descriptors; keep it below
+the open-file limit (`ulimit -n`) of the server process. What is not bounded
+per caller: how much each namespace holds, and so how much memory and disk
+the server uses, since all state is kept in memory and the log on disk. A filter's cost grows with
 the size of the documents it is matched against, and a search or listing
 holds the namespace's read lock while it runs, so writes to that namespace
 wait for it. Reads at a past point (`as_of`,

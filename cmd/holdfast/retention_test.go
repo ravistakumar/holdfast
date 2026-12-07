@@ -39,3 +39,16 @@ func TestParseRetention(t *testing.T) {
 		}
 	}
 }
+
+func TestParseMaxNamespaces(t *testing.T) {
+	for in, want := range map[string]int{"10000": 10000, " 3 ": 3, "none": 0, "NONE": 0} {
+		if got, err := parseMaxNamespaces(in); err != nil || got != want {
+			t.Errorf("parseMaxNamespaces(%q) = %d, %v; want %d", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"0", "-1", "many", "", "all"} {
+		if _, err := parseMaxNamespaces(in); err == nil || !strings.Contains(err.Error(), "--max-namespaces") {
+			t.Errorf("parseMaxNamespaces(%q): error %v, want one naming --max-namespaces", in, err)
+		}
+	}
+}

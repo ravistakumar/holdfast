@@ -1254,3 +1254,68 @@ func TestConcurrentUse(t *testing.T) {
 		t.Fatalf("counter = %s at version %d, want %d", doc.Value, doc.Version, wantWrites)
 	}
 }
+
+// MaxNamespaces refuses the write that would create one namespace too many,
+// with an error that says what to do, and nothing else: reads, writes to
+// existing namespaces, and namespaces that exist beyond a lowered limit all
+// keep working.
+func TestMaxNamespaces(t *testing.T) {
+	dir := t.TempDir()
+	opts := testOptions(dir)
+	opts.MaxNamespaces = 2
+	e := open(t, opts)
+	add := func(e *Engine, ns string) error {
+		_, err := e.Namespace(ns).AddMemory(ctx, MemoryInput{Content: "in " + ns})
+		return err
+	}
+	for _, ns := range []string{"a", "b"} {
+		if err := add(e, ns); err != nil {
+			t.Fatalf("write to %s: %v", ns, err)
+		}
+	}
+	err := add(e, "c")
+	if CodeOf(err) != CodeFailedPrecondition || !strings.Contains(err.Error(), "limit of 2 namespaces") || !strings.Contains(err.Error(), "namespace_delete") {
+		t.Fatalf("write creating a third namespace: %v, want failed_precondition naming the limit", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "namespaces", "c")); !os.IsNotExist(err) {
+		t.Fatalf("a refused namespace left a directory: %v", err)
+	}
+	if st := statsOf(t, reader(t, e.Namespace("c"))); st.Exists {
+		t.Fatalf("reading a refused namespace: %+v", st)
+	}
+	if err := add(e, "a"); err != nil {
+		t.Fatalf("write to an existing namespace at the limit: %v", err)
+	}
+
+	// Deleting one makes room.
+	must(e.DeleteNamespace(ctx, "b"))(t)
+	if err := add(e, "c"); err != nil {
+		t.Fatalf("write after a delete made room: %v", err)
+	}
+
+	// The count survives a restart, and a lowered limit leaves existing
+	// namespaces alone.
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	opts.MaxNamespaces = 1
+	e = open(t, opts)
+	for _, ns := range []string{"a", "c"} {
+		if err := add(e, ns); err != nil {
+			t.Fatalf("write to existing %s above a lowered limit: %v", ns, err)
+		}
+	}
+	if err := add(e, "d"); CodeOf(err) != CodeFailedPrecondition {
+		t.Fatalf("write creating d above a lowered limit: %v, want failed_precondition", err)
+	}
+
+	// Zero means no limit.
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	opts.MaxNamespaces = 0
+	e = open(t, opts)
+	if err := add(e, "d"); err != nil {
+		t.Fatalf("write without a limit: %v", err)
+	}
+}

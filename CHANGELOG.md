@@ -7,6 +7,17 @@ change the API; the log format stays readable by every later version.
 
 ## [Unreleased]
 
+### Added
+
+- `HOLDFAST_MAX_NAMESPACES` (`--max-namespaces`, default 10,000; `none` for
+  no limit): the most namespaces a data directory may hold. A write that
+  would create one more is refused with `failed_precondition` and a message
+  that says how to make room. Namespaces that already exist keep working,
+  even above a lowered limit. Each namespace in use keeps a file open, so
+  this also stops a client from exhausting the server's file descriptors.
+  In the Go `engine` package it is `Options.MaxNamespaces` (zero, the
+  default there, means no limit).
+
 ### Fixed
 
 - A log segment file whose name is out of sequence (for example

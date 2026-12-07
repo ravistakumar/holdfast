@@ -88,6 +88,13 @@ type Options struct {
 	// takes about a millisecond anyway.
 	VectorIndexMinSize int
 
+	// MaxNamespaces is how many namespaces the data directory may hold. A
+	// write that would create one more is refused with failed_precondition;
+	// namespaces that already exist keep working even if there are more of
+	// them than the limit. Each namespace in use keeps a file open, so this
+	// also bounds open files. Zero means no limit.
+	MaxNamespaces int
+
 	// Now supplies the commit clock. Tests replace it; leave nil otherwise.
 	Now func() time.Time
 

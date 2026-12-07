@@ -34,6 +34,9 @@ type Engine struct {
 	mu     sync.Mutex
 	slots  map[string]*slot
 	closed bool
+	// known holds every namespace that exists on disk or has been opened
+	// since: what Options.MaxNamespaces counts. Guarded by mu.
+	known map[string]struct{}
 
 	views viewCache
 }
@@ -126,14 +129,38 @@ func Open(opts Options) (*Engine, error) {
 		lock.Close()
 		return nil, Errorf(CodeInternal, "cannot flush data directory %s: %v", opts.Dir, err)
 	}
+	known, err := existingNamespaces(opts.Dir)
+	if err != nil {
+		lock.Close()
+		return nil, err
+	}
 	return &Engine{
 		opts:   opts,
 		limits: opts.Limits.withDefaults(),
 		log:    logger,
 		lock:   lock,
 		slots:  make(map[string]*slot),
+		known:  known,
 		views:  viewCache{max: opts.ViewCache},
 	}, nil
+}
+
+// existingNamespaces returns the namespaces in the data directory that hold
+// records. A directory without one is what a rejected first write leaves
+// behind, and is not a namespace.
+func existingNamespaces(dir string) (map[string]struct{}, error) {
+	entries, err := os.ReadDir(filepath.Join(dir, "namespaces"))
+	if err != nil {
+		return nil, Errorf(CodeInternal, "cannot list namespaces: %v", err)
+	}
+	known := make(map[string]struct{}, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() && ValidateNamespace(name) == nil && !wal.Empty(filepath.Join(dir, "namespaces", name)) {
+			known[name] = struct{}{}
+		}
+	}
+	return known, nil
 }
 
 // Close flushes and closes every open namespace and releases the data
@@ -217,6 +244,19 @@ func (e *Engine) open(name string, create bool) (*namespace, error) {
 			e.mu.Unlock()
 			return nil, nil
 		}
+	}
+	// Every namespace that is loaded keeps its log file open, so the limit
+	// on namespaces is also what bounds open files. Namespaces that already
+	// exist always open, even if the limit was lowered below their number.
+	if _, ok := e.known[name]; !ok {
+		if create && e.opts.MaxNamespaces > 0 && len(e.known) >= e.opts.MaxNamespaces {
+			e.mu.Unlock()
+			return nil, Errorf(CodeFailedPrecondition,
+				"cannot create namespace %q: the data directory has reached its limit of %d namespaces. "+
+					"Write to an existing namespace (namespace_list names them), delete one that is no longer needed with namespace_delete, "+
+					"or ask the operator to raise the limit", name, e.opts.MaxNamespaces)
+		}
+		e.known[name] = struct{}{}
 	}
 	sl := &slot{ready: make(chan struct{})}
 	e.slots[name] = sl
@@ -530,6 +570,9 @@ func (e *Engine) DeleteNamespace(_ context.Context, name string) (bool, error) {
 		// The delete is acknowledged only once the namespace can no longer
 		// come back after a crash.
 		err = syncDir(root)
+	}
+	if err == nil {
+		delete(e.known, name)
 	}
 	e.mu.Unlock()
 	if err != nil {

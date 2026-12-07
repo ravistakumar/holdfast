@@ -343,6 +343,7 @@ flag). Everything has a working default.
 | `HOLDFAST_NAMESPACE` | `default` | Namespace used by requests that name none |
 | `HOLDFAST_MCP_TOOLS` | `core` | Largest tool set an agent can get over MCP: `core`, `all` or `admin` |
 | `HOLDFAST_ALLOWED_ORIGINS` | none | Web origins whose pages may call the server from a browser |
+| `HOLDFAST_MAX_NAMESPACES` | `10000` | Most namespaces the data directory may hold; a write that would create one more is refused with `failed_precondition`. `none` for no limit |
 | `HOLDFAST_SNAPSHOT_EVERY` | `10000` | Records between snapshots of a namespace's state; `off` to disable |
 | `HOLDFAST_VECTOR_INDEX` | `auto` | `auto`: from 20,000 vectors a namespace's vector search reads only the clusters that can hold the nearest ones (exact where vectors cluster, otherwise about 97% of the true top ten); `exact`: always scan every vector |
 | `HOLDFAST_RETAIN_FOR` `HOLDFAST_RETAIN_RECORDS` | `all` `all` | How much history to keep: a duration (`720h`, `30d`) and/or a record count. Older log files are deleted |

@@ -102,6 +102,8 @@ environment variable:
     	how text becomes vectors: hash, openai or none ($HOLDFAST_EMBEDDER) (default "hash")
   -fsync string
     	when writes are forced to disk: always, interval or never ($HOLDFAST_FSYNC) (default "always")
+  -max-namespaces namespaces
+    	refuse to create a namespace once the data directory holds this many namespaces; existing ones keep working; none for no limit ($HOLDFAST_MAX_NAMESPACES) (default "10000")
   -mcp-tools string
     	largest tool set offered at /mcp: core, all or admin; a connection can ask for less with ?tools= ($HOLDFAST_MCP_TOOLS) (default "core")
   -retain-for duration
