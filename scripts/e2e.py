@@ -13,8 +13,10 @@ complement. It starts the real binary on 127.0.0.1 and
     checks that deleted data is gone from disk once compaction has passed it;
   - runs it with API keys, and with exactly the environment that
     docker-compose.yml gives it;
-  - runs every command and code block that README.md, docs/agent-guide.md and
-    examples/mcp.md print, exactly as printed, and the example programs;
+  - runs the README's five quick-start curl commands, its Python and
+    TypeScript blocks and the curl commands in examples/mcp.md exactly as
+    printed, the Python block in docs/agent-guide.md with only the server
+    address changed, and the example programs;
   - runs the test suites of the Python and TypeScript clients in sdk/
     against it.
 
