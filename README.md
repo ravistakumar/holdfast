@@ -432,10 +432,11 @@ lines name Claude. What stands behind the code:
 - **A replay test.** State changes only through the log, and
   `TestReplayReproducesLiveState` fails unless state rebuilt from the log is
   exactly the state the live engine had ([`AGENTS.md`](AGENTS.md)).
-- **Executed documentation.** `make e2e` starts the real binary, runs every
-  command and code block in this README, the agent guide and the MCP example
-  exactly as printed, kills the server in the middle of writing and restarts
-  it on the same data.
+- **Executed documentation.** `make e2e` starts the real binary, runs the
+  README's quick-start requests, its Python and TypeScript examples and the
+  MCP example's requests exactly as printed and the agent guide's code with
+  only the server address changed, kills the server in the middle of writing
+  and restarts it on the same data.
 - **Fuzzed parsers** for the log, snapshots and filters, and the crash demo
   at the top of this page runs as a test on every `make check`.
 - **Reproducible numbers.** `make bench` reruns the benchmarks, and
