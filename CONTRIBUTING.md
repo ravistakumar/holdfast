@@ -63,9 +63,10 @@ sleep to wait for something. If you change the engine, check that
 `TestReplayReproducesLiveState` still covers your change: anything that is
 written must come back identically after a restart.
 
-**The documentation runs.** `make e2e` starts the real binary and executes
-every command and code block that the README, the agent guide and the
-examples print, exactly as printed. Run it when you change what an operation
+**The documentation runs.** `make e2e` starts the real binary and executes the
+README's quick-start requests, its Python and TypeScript examples and the
+requests in the MCP example exactly as printed, and the agent guide's code
+with only the server address changed. Run it when you change what an operation
 accepts or returns, the CLI, the MCP endpoint, or any of those documents. If
 it fails, a reader would have been misled: fix the code or the document.
 
