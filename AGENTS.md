@@ -50,7 +50,7 @@ scripts/e2e.py    end-to-end check of the built binary and of the documentation'
 5. **No new dependencies.** `go.mod` has none. Do not add one; propose it in an issue instead.
 6. **`engine/` knows nothing about HTTP, MCP, users or tenants.**
 7. **Log format changes must keep reading old logs.** Add cases, never repurpose one.
-8. **Recovery never discards a record that may have been acknowledged.** Only `internal/wal` decides what is an interrupted write, and it must be able to prove it. Do not add code that truncates, rewrites or skips part of a log.
+8. **Recovery never discards a record that may have been acknowledged.** Only `internal/wal` decides what is an interrupted write, and it must be able to prove it. Do not add code that truncates, rewrites or skips part of a log. The one exception is `wal.Redact`, used by `history_purge` ([design](docs/design/purge.md)): it replaces whole records in closed segments by copy and rename, never changes how many records there are or their indexes, and runs only for a `history.purge` record that is already durable in the log.
 
 ## How to do common things
 
