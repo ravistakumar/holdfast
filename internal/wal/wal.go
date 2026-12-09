@@ -45,6 +45,10 @@
 //     recovery never discards records that were safely stored.
 //   - After any write or sync error the log fails closed (ErrFailed) until it
 //     is reopened, because the state of the file is no longer known.
+//
+// A log is never rewritten, with one exception: Redact, which replaces
+// records in closed segments so that a purge can remove values from the
+// history. See its documentation.
 package wal
 
 import (
@@ -313,6 +317,13 @@ type Log struct {
 
 	stop chan struct{} // closes to stop the background syncer
 	done chan struct{} // closed when the background syncer has exited
+
+	// rmu is held for reading by Read and Frame, which read segment files
+	// at offsets they looked up before, and for writing by Redact while it
+	// swaps a segment file for its rewritten copy. maint keeps Redact and
+	// DropBefore apart. Neither is taken while holding mu.
+	rmu   sync.RWMutex
+	maint sync.Mutex
 }
 
 // Open opens the log in dir, creating it if needed, and validates every
@@ -326,6 +337,9 @@ func Open(dir string, opts Options) (*Log, error) {
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("wal: create %s: %w", dir, err)
+	}
+	if err := removeRedactLeftovers(dir); err != nil {
+		return nil, err
 	}
 	files, err := segmentFiles(dir)
 	if err != nil {
@@ -1122,13 +1136,15 @@ func (l *Log) First() uint64 {
 // DropBefore deletes every segment whose records all have indexes below
 // index, and returns how many it deleted and their size in bytes. The
 // segment being appended to is never deleted, and no segment is ever
-// rewritten: only whole files go. They are deleted oldest first, each
+// rewritten by it: only whole files go. They are deleted oldest first, each
 // followed by a flush of the directory, so that a crash at any point leaves a
 // log that is a contiguous run of segments.
 //
 // The caller is responsible for knowing that the records are no longer
 // needed. Records below index that share a segment with later ones stay.
 func (l *Log) DropBefore(index uint64) (segments int, bytes int64, err error) {
+	l.maint.Lock()
+	defer l.maint.Unlock()
 	l.mu.Lock()
 	if l.closed {
 		l.mu.Unlock()
@@ -1171,6 +1187,8 @@ func (l *Log) DropBefore(index uint64) (segments int, bytes int64, err error) {
 // has not been read yet. A hint that does not point at an intact frame is
 // reported as ErrCorrupt.
 func (l *Log) Frame(index uint64, hint int64) (crc uint32, offset int64, err error) {
+	l.rmu.RLock()
+	defer l.rmu.RUnlock()
 	l.mu.Lock()
 	if l.closed {
 		l.mu.Unlock()
@@ -1244,6 +1262,8 @@ func (l *Log) Read(from uint64, max int, fn func(index uint64, payload []byte) e
 	if max <= 0 {
 		return nil
 	}
+	l.rmu.RLock()
+	defer l.rmu.RUnlock()
 
 	type span struct {
 		path   string
