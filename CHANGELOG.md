@@ -9,6 +9,19 @@ change the API; the log format stays readable by every later version.
 
 ### Added
 
+- `log_purge`, an admin operation: removes the values of named memories,
+  state documents, events or entities from the whole history of a
+  namespace, for erasure requests and leaked secrets. A memory or document
+  that still exists is deleted; every earlier log record of the items is
+  replaced by a stub (same `seq`, `ts` and op, with `purged: true` and only
+  IDs, keys, versions and times); snapshots are rewritten, files of
+  incomplete writes deleted, and cached time-travel views dropped. A
+  `history.purge` record with the targets and a `reason` stays in the log as
+  the audit trail. A crash at any point leaves either no purge or one that
+  the next open finishes. `namespace_stats` reports `purges`, and memories,
+  documents, events and entities carry `purged` when they are stubs.
+  **A namespace that has been purged cannot be opened by Holdfast 0.1.0.**
+  Logs written by 0.1.0 still open unchanged. See docs/design/purge.md.
 - `HOLDFAST_MAX_NAMESPACES` (`--max-namespaces`, default 10,000; `none` for
   no limit): the most namespaces a data directory may hold. A write that
   would create one more is refused with `failed_precondition` and a message
@@ -23,9 +36,8 @@ change the API; the log format stays readable by every later version.
 - The documentation now says plainly that time travel showing deleted
   values is intended: an agent that can read a namespace, including over
   MCP with the default `core` tools, can read a deleted value with `as_of`.
-  README, SECURITY.md and the agent guide describe what removes it
-  (retention, deleting the namespace); a command that purges one value
-  from the history is planned.
+  README, SECURITY.md and the agent guide describe what removes it:
+  `log_purge`, retention, deleting the namespace.
 
 ### Fixed
 

@@ -89,7 +89,7 @@ The user's answers to the proposal's questions:
 
 ### The operation
 
-`history_purge`, defined once in `api/ops.go`, in the `admin` MCP tool set
+`log_purge`, defined once in `api/ops.go`, in the `admin` MCP tool set
 only (like `log_read`). It is always available over HTTP to key holders.
 
 Input:
@@ -194,7 +194,7 @@ to the same state, because applying the purge record normalizes it.
 
 Rule 8 in AGENTS.md gains the exception:
 
-> The one exception is `wal.Redact`, used by `history_purge`: it replaces
+> The one exception is `wal.Redact`, used by `log_purge`: it replaces
 > whole records in closed segments by copy and rename, never changes how
 > many records there are or their indexes, and runs only for a
 > `history.purge` record that is already durable in the log.

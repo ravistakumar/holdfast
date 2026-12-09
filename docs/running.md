@@ -229,6 +229,37 @@ short. A file-by-file copy of a running server's directory is not atomic; stop
 the server first for that. Online backup and
 point-in-time restore are not built in yet.
 
+## Removing a value for good
+
+Deleting a memory or a state document stops it from being returned, but the
+history keeps it: `as_of` and `log_read` still show it. When a value must be
+gone for good, such as a leaked secret or personal data under an erasure
+request, call `log_purge` with the items' IDs or keys and a short `reason`
+for the audit trail ([example](usage.md#log_purge), [reference](api.md#log_purge)).
+It is an admin operation: over MCP only with `HOLDFAST_MCP_TOOLS=admin`.
+
+A purge deletes the items that still exist and replaces every earlier record
+of them in the log with a stub that keeps only IDs, keys, versions and times.
+It rewrites the snapshots and deletes the `.torn` files crash recovery set
+aside. Reads of the past then show the items with `purged: true` and their
+values gone. Writes to the namespace wait while it runs. If the process
+stops part way, the next start finishes the purge.
+
+What it does not do:
+
+- **Reach copies.** Backups and other copies of the data directory still
+  hold the value. Purge them too, or restore from a backup taken after the
+  purge.
+- **Overwrite freed disk blocks.** The old files are replaced, not
+  scrubbed. For erasure you can prove, keep the data directory on an
+  encrypted volume.
+- **Remove identifiers.** The IDs and keys named, and the `reason`, stay in
+  the log as the record of the purge. Do not put personal data in keys or
+  reasons. Names that a purged entity passed on to another one in an
+  `entity_merge` belong to that one now: purge it too to remove them.
+- **Allow a downgrade.** Holdfast 0.1.0 cannot open a namespace that has
+  been purged; `namespace_stats` reports `purges` for each namespace.
+
 ## Troubleshooting
 
 **`cannot listen on 127.0.0.1:4653`.** Something else has the port, or the

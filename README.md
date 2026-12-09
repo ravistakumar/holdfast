@@ -25,7 +25,7 @@ hoping they all agree after a crash.
   `kill -9` (the demo below does exactly that).
 - **One API for the whole loop.** Memories found by keywords and by
   similarity, versioned state that refuses a stale write, an event timeline,
-  entities, and time travel (`as_of` on every read), as 25 operations that are
+  entities, and time travel (`as_of` on every read), as 26 operations that are
   the same over HTTP, MCP and the CLI.
 - **Nothing to operate.** No database to run, no model or API key needed to
   start (the built-in embedder matches words; plug in any OpenAI-compatible
@@ -145,7 +145,7 @@ curl -s localhost:4653/v1/event_append -d '{"type": "tool_call", "tool": "web_se
 curl -s localhost:4653/v1/context_get -d '{"query": "new service language", "session": "run-1", "keys": ["plan"]}'
 ```
 
-[`docs/usage.md`](docs/usage.md) goes through all 25 operations this way,
+[`docs/usage.md`](docs/usage.md) goes through all 26 operations this way,
 with the real answer to each. [`examples/quickstart.sh`](examples/quickstart.sh)
 runs a tour against a server and checks each answer, and
 [`docs/running.md`](docs/running.md) covers installing, configuring, MCP
@@ -219,7 +219,7 @@ you call it:
 | MCP | tool `memory_search` with arguments `{"query": "..."}` |
 | CLI | `holdfast memory_search --query "..."` |
 
-There are 25 operations, named `noun_verb`:
+There are 26 operations, named `noun_verb`:
 
 | Group | Operations |
 |---|---|
@@ -229,7 +229,7 @@ There are 25 operations, named `noun_verb`:
 | event | `event_append` `event_list` `event_get` |
 | entity | `entity_resolve` `entity_get` `entity_list` `entity_update` `entity_merge` |
 | namespace | `namespace_list` `namespace_stats` `namespace_reembed` `namespace_compact` `namespace_delete` |
-| log | `log_read` |
+| log | `log_read` `log_purge` |
 
 The full reference is [`docs/api.md`](docs/api.md). It is generated from the
 code, as are the JSON Schemas at `GET /v1/operations`, the OpenAPI document at
@@ -398,7 +398,7 @@ on it:
 - **Single node.** One process owns a data directory. No replication or failover yet.
 - **Memory-bound.** A namespace in use is held in RAM, indexes included. Opening one loads its latest snapshot and replays the records after it (about 0.04 s per 10,000 memories, however long the history). Idle namespaces are not unloaded yet.
 - **History is kept forever by default.** Without `HOLDFAST_RETAIN_FOR` or `HOLDFAST_RETAIN_RECORDS` logs only grow, and deleted data stays in the log until its namespace is deleted. Retention is one setting for the whole server, not per namespace, and compaction deletes whole log files, so a deletion becomes physical only once everything else in its file is older than the retention bound too.
-- **Deleting is not forgetting, by design.** `memory_delete` and `state_delete` stop a value from being returned, but any client that can read the namespace, including an agent over MCP with the default `core` tools, can still read it as it was with `as_of`. Only retention or deleting the namespace removes it from the history; a command that purges one value is planned. See [SECURITY.md](SECURITY.md).
+- **Deleting is not forgetting, by design.** `memory_delete` and `state_delete` stop a value from being returned, but any client that can read the namespace, including an agent over MCP with the default `core` tools, can still read it as it was with `as_of`. To remove a value from the history for good, an operator runs `log_purge` with its ID or key ([docs/running.md](docs/running.md#removing-a-value-for-good)); retention and deleting the namespace remove history wholesale. See [SECURITY.md](SECURITY.md).
 - **Vector search can be approximate at scale.** Below 20,000 vectors per namespace every search is exact. Above that, a clustered index is exact where vectors cluster and finds about 97% of the true nearest ten where they do not (filtered searches stay exact); `HOLDFAST_VECTOR_INDEX=exact` turns it off. It is in memory and not built for hundreds of millions of vectors.
 - **Similar-name lookups are scans too.** Resolving an entity by its exact name or an alias is a hash lookup, but reporting lookalikes compares a new name with every name of that type (about 2 ms at 10,000 entities).
 - **No repair tool.** A damaged log is reported precisely, but acting on the report is manual.

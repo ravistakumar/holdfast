@@ -65,11 +65,16 @@ Knowing the intended trust model helps tell a vulnerability from a setting.
   the default `core` set accept `as_of` and `as_of_seq`, so an agent can
   still read a value as it was before it was changed or deleted, one key or
   query at a time. Withholding `log_read` stops agents from browsing the
-  history; it does not hide deleted data from them. Today, data an agent
-  must never see again has to be gone from the history: retention, as
-  described above, or deleting the namespace. Keep such data out of
-  namespaces agents can read. A command that purges one value from the
-  history is planned.
+  history; it does not hide deleted data from them. Data an agent must never
+  see again has to be gone from the history. `log_purge`, an admin
+  operation, removes the values of named memories, state documents, events
+  or entities from all of it: the log, snapshots, memory and the files crash
+  recovery set aside (see [docs/running.md](docs/running.md#removing-a-value-for-good)).
+  It does not reach backups or other copies of the data directory, and does
+  not overwrite the disk blocks the old files occupied; for erasure you can
+  prove, keep the data directory on an encrypted volume. Retention and
+  deleting the namespace remove history wholesale. Better still, keep such
+  data out of namespaces agents can read.
 - **`HOLDFAST_MCP_TOOLS` is a ceiling on what agents are offered.** An MCP
   connection gets that tool set, may ask for a smaller one with `?tools=`, and
   is refused if it asks for a larger one; a tool outside the set cannot be
