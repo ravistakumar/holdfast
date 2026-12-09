@@ -111,6 +111,41 @@ A target that no record, snapshot or live item mentions is `not_found`, and
 nothing is written (builder's call: a mistyped ID must not look like a
 successful erasure).
 
+**Merged entities are purged whole.** An entity target must come with every
+entity it was merged with: the survivor it was merged into, and every other
+entity merged into that survivor. Otherwise the purge is refused with
+`failed_precondition`, nothing is written, and the error lists the missing
+IDs (in `details.required`). This holds whichever part of the family is
+named, the merged-away entity or the survivor.
+
+Why refuse rather than the alternatives (decided after the first release of
+the operation, on a security review that found a purged merged entity's name
+still in the survivor):
+
+- *Report and go ahead* (say in the result which entities still hold the
+  values). The purge would succeed while the value the caller set out to
+  erase survives, and an erasure that half happens is the failure purge
+  exists to prevent.
+- *Scrub only the inherited values from the survivor.* `entity_merge` puts
+  the merged entity's name and aliases into the survivor's aliases and its
+  attributes under the survivor's (the survivor's win on a clash); after
+  that, nothing records which alias or attribute came from where, and a
+  later `entity_update` may add the same value again on its own. Scrubbing
+  could remove the survivor's own data or miss a copy, and neither can be
+  ruled out.
+- *Refuse unless the family is complete* is the only one of the three that
+  is correct and provable: when the purge runs, every entity that ever held
+  a merged value is a target, so every record that held one is stubbed.
+
+The family is read from the state at the head: merges cannot be undone,
+and `redirects` always maps a merged-away ID to the last survivor, so the
+family of a survivor is the survivor plus every ID that redirects to it.
+That holds even when compaction has dropped the merge records. The check
+runs only when a purge is requested, never on replay, so it can change
+without making old logs unreadable. A caller who wants to keep the
+survivor's own values purges the family and writes them again with
+`entity_resolve` or `entity_update`; the purged entities stay as stubs.
+
 Answer: the `seq` of the purge record, and the number of log records
 redacted, log segments and snapshots rewritten, and `.torn` files deleted.
 
@@ -146,9 +181,8 @@ redacted, log segments and snapshots rewritten, and `.torn` files deleted.
 
 What stays, and is documented: the identifiers themselves (memory, event and
 entity IDs, collections and keys) are in the purge record and the stubs. Do
-not put personal data in keys. When an entity was merged into another, the
-names it brought along are the survivor's names now; purge the survivor too
-to remove them.
+not put personal data in keys. Entities that were merged are purged
+together (see above), so no merged name, alias or attribute stays behind.
 
 ### Applying the purge record
 

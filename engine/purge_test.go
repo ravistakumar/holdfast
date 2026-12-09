@@ -49,7 +49,7 @@ func purgeWorkload(t *testing.T, ns *Namespace) purged {
 
 	at := statsOf(t, reader(t, ns)).Seq
 	return purged{
-		targets: []PurgeTarget{{MemoryID: m.ID}, {Collection: "secrets", Key: "vault"}, {EventID: ev.ID}, {EntityID: zed.ID}},
+		targets: []PurgeTarget{{MemoryID: m.ID}, {Collection: "secrets", Key: "vault"}, {EventID: ev.ID}, {EntityID: zed.ID}, {EntityID: dup.Entity.ID}},
 		memory:  m.ID, event: ev.ID, entity: zed.ID, keep: keep.ID, at: at,
 	}
 }
@@ -312,6 +312,117 @@ func TestPurgeRefusals(t *testing.T) {
 	if res.RecordsRedacted != 1 {
 		t.Fatalf("purging a deleted memory: %+v", res)
 	}
+}
+
+// A merge copies the merged entity's name, aliases and attributes into the
+// survivor, and nothing records which of the survivor's values came from
+// where. So an entity is purged together with every entity it was merged
+// with, or not at all: purging one alone would leave its values in the
+// others while the caller believes them gone.
+func TestPurgeOfMergedEntities(t *testing.T) {
+	e := newEngine(t)
+	ns := e.Namespace("agent")
+	dir := filepath.Join(e.opts.Dir, "namespaces", "agent")
+	// a is merged into b, then b into c, then c is changed: c's later records
+	// carry a's name. d is merged into c on its own. other is unrelated.
+	a := must(ns.ResolveEntity(ctx, EntityResolve{Type: "person", Name: secret, Attributes: map[string]any{"pin": secret}}))(t).Entity
+	b := must(ns.ResolveEntity(ctx, EntityResolve{Type: "person", Name: "Bea"}))(t).Entity
+	c := must(ns.ResolveEntity(ctx, EntityResolve{Type: "person", Name: "Cy"}))(t).Entity
+	d := must(ns.ResolveEntity(ctx, EntityResolve{Type: "person", Name: "Dee"}))(t).Entity
+	other := must(ns.ResolveEntity(ctx, EntityResolve{Type: "person", Name: "Other"}))(t).Entity
+	must(ns.MergeEntities(ctx, a.ID, b.ID))(t)
+	must(ns.MergeEntities(ctx, b.ID, c.ID))(t)
+	must(ns.MergeEntities(ctx, d.ID, c.ID))(t)
+	must(ns.UpdateEntity(ctx, EntityPatch{ID: c.ID, AddAliases: []string{"Cyrus"}}))(t)
+	at := statsOf(t, reader(t, ns)).Seq
+
+	family := []string{a.ID, b.ID, c.ID, d.ID}
+	targets := func(ids ...string) []PurgeTarget {
+		out := make([]PurgeTarget, len(ids))
+		for i, id := range ids {
+			out[i] = PurgeTarget{EntityID: id}
+		}
+		return out
+	}
+	// Any part of the family alone, the merged-away entity or the survivor,
+	// is refused, and the refusal names what is missing.
+	for _, ids := range [][]string{{a.ID}, {c.ID}, {a.ID, b.ID, c.ID}, {b.ID, other.ID}} {
+		_, err := ns.Purge(ctx, PurgeInput{Targets: targets(ids...), Reason: "r"})
+		wantCode(t, err, CodeFailedPrecondition)
+		ee := AsError(err)
+		need, _ := ee.Details["required"].([]string)
+		for _, id := range family {
+			asked := containsString(ids, id)
+			if asked == containsString(need, id) || asked == strings.Contains(ee.Message, id) {
+				t.Fatalf("purging %v should name exactly the missing entities; %s: %q, required %v", ids, id, ee.Message, need)
+			}
+		}
+	}
+	if got := statsOf(t, reader(t, ns)).Seq; got != at {
+		t.Fatalf("a refused purge wrote something: seq %d, was %d", got, at)
+	}
+	// The family is known from the state, not from the merge records, so it
+	// is still known when compaction has dropped them.
+	compacted := open(t, func() Options {
+		o := testOptions(t.TempDir())
+		o.SegmentSize, o.SnapshotEvery, o.RetainRecords = 1024, -1, 5
+		return o
+	}())
+	cns := compacted.Namespace("agent")
+	x := must(cns.ResolveEntity(ctx, EntityResolve{Type: "person", Name: "Xan"}))(t).Entity
+	y := must(cns.ResolveEntity(ctx, EntityResolve{Type: "person", Name: "Yul"}))(t).Entity
+	must(cns.MergeEntities(ctx, x.ID, y.ID))(t)
+	must(cns.Compact())(t)
+	for i := 0; i < 40; i++ {
+		must(cns.AddMemory(ctx, MemoryInput{Content: fmt.Sprintf("memory %d", i)}))(t)
+	}
+	must(cns.Compact())(t)
+	for page := must(cns.ReadLog(statsOf(t, reader(t, cns)).OldestSeq, 1000))(t); ; {
+		for _, rec := range page.Records {
+			if rec.Op == OpEntityMerge {
+				t.Fatalf("compaction kept the merge at seq %d", rec.Seq)
+			}
+		}
+		if page.NextSeq == page.LastSeq {
+			break
+		}
+		page = must(cns.ReadLog(page.NextSeq, 1000))(t)
+	}
+	_, err := cns.Purge(ctx, PurgeInput{Targets: targets(x.ID), Reason: "r"})
+	wantCode(t, err, CodeFailedPrecondition)
+	must(cns.Purge(ctx, PurgeInput{Targets: targets(x.ID, y.ID), Reason: "r"}))(t)
+
+	// The whole family, in any order, with an unrelated entity, goes through.
+	must(ns.Purge(ctx, PurgeInput{Targets: targets(d.ID, other.ID, c.ID, a.ID, b.ID), Reason: "r"}))(t)
+	checkNoSecret(t, dir)
+	for _, r := range []*Reader{reader(t, ns), must(ns.Read(AsOf{Seq: ptr(at)}))(t)} {
+		if got, err := r.GetEntity(EntityRef{Type: "person", Name: secret}); err == nil {
+			t.Fatalf("the purged name still resolves: %+v", got)
+		}
+		got := must(r.GetEntity(EntityRef{ID: a.ID}))(t)
+		if got.ID != c.ID || !got.Purged || len(got.Aliases) != 0 || got.Attributes != nil {
+			t.Fatalf("the survivor after the purge: %+v", got)
+		}
+	}
+	// The namespace reopens to the same state.
+	before := dumpReader(t, reader(t, ns))
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e2 := must(Open(e.opts))(t)
+	defer e2.Close()
+	if after := dumpReader(t, reader(t, e2.Namespace("agent"))); after != before {
+		t.Fatalf("replay differs from the live state after purging merged entities:\n%s\n%s", before, after)
+	}
+}
+
+func containsString(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 // Once compaction has run, the base snapshot is the only copy of the history

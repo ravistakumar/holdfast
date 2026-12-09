@@ -70,6 +70,9 @@ Knowing the intended trust model helps tell a vulnerability from a setting.
   operation, removes the values of named memories, state documents, events
   or entities from all of it: the log, snapshots, memory and the files crash
   recovery set aside (see [docs/running.md](docs/running.md#removing-a-value-for-good)).
+  An entity is purged only together with every entity it was merged with,
+  because a merge copies names, aliases and attributes into the survivor;
+  a purge that names part of a merged family is refused and lists the rest.
   It does not reach backups or other copies of the data directory, and does
   not overwrite the disk blocks the old files occupied; for erasure you can
   prove, keep the data directory on an encrypted volume. Retention and

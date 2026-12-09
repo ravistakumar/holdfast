@@ -301,7 +301,8 @@ class PurgeTarget(TypedDict, total=False):
     event_id: ID of an event. It stays in the timeline as a stub with only its id, type and
         time.
     entity_id: ID of an entity. It stays as a stub with only its id and type, and no name
-        resolves to it.
+        resolves to it. Name every entity it was merged with too: the survivor and everything
+        merged into it.
     """
 
     memory_id: str
@@ -1903,10 +1904,12 @@ class Operations:
         key; purge never matches by content, so search first. A memory or state document that
         still exists is deleted. Every earlier record of the items is replaced by a stub that
         keeps only IDs, keys, versions and times, and snapshots and files of incomplete writes
-        are rewritten or deleted. Events and entities stay as such stubs, marked purged. The IDs
-        and keys themselves and reason stay in the log as the audit trail. Writes to the
-        namespace wait while it runs. It cannot be undone, and Holdfast 0.1.0 can no longer open
-        the namespace afterwards.
+        are rewritten or deleted. Events and entities stay as such stubs, marked purged. An
+        entity must be purged together with every entity it was merged with (the survivor and
+        everything merged into it); otherwise the purge is refused with failed_precondition and
+        details.required lists the IDs to add. The IDs and keys themselves and reason stay in
+        the log as the audit trail. Writes to the namespace wait while it runs. It cannot be
+        undone, and Holdfast 0.1.0 can no longer open the namespace afterwards.
 
         Args:
             targets: The items whose values to remove from the history, by ID or by collection

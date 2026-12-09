@@ -20,6 +20,10 @@ change the API; the log format stays readable by every later version.
   the audit trail. A crash at any point leaves either no purge or one that
   the next open finishes. `namespace_stats` reports `purges`, and memories,
   documents, events and entities carry `purged` when they are stubs.
+  Entities that were merged are purged together: a purge that names part
+  of a merged family is refused with `failed_precondition` and lists the
+  IDs to add, because a merge copies names and attributes into the survivor
+  in a way that cannot be told apart afterwards.
   **A namespace that has been purged cannot be opened by Holdfast 0.1.0.**
   Logs written by 0.1.0 still open unchanged. See docs/design/purge.md.
 - `HOLDFAST_MAX_NAMESPACES` (`--max-namespaces`, default 10,000; `none` for

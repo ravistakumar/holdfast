@@ -39,7 +39,7 @@ type PurgeTarget struct {
 	Collection string `json:"collection,omitempty" desc:"Collection of a state document, together with key. Defaults to default."`
 	Key        string `json:"key,omitempty" desc:"Key of a state document. It is deleted if it still exists."`
 	EventID    string `json:"event_id,omitempty" desc:"ID of an event. It stays in the timeline as a stub with only its id, type and time."`
-	EntityID   string `json:"entity_id,omitempty" desc:"ID of an entity. It stays as a stub with only its id and type, and no name resolves to it."`
+	EntityID   string `json:"entity_id,omitempty" desc:"ID of an entity. It stays as a stub with only its id and type, and no name resolves to it. Name every entity it was merged with too: the survivor and everything merged into it."`
 }
 
 // PurgeInput is the argument of Purge.
@@ -287,6 +287,45 @@ func (s *state) holds(t PurgeTarget) bool {
 	return s.docs[t.Collection][t.Key] != nil
 }
 
+// mergedWith returns, sorted, the entities that are not in the set but were
+// merged with one that is: its survivor, and every other entity merged into
+// that survivor. Merges cannot be undone and redirects always point at the
+// last survivor, so the state at the head knows the whole family of every
+// entity, even when compaction has dropped the merges themselves.
+func (s *state) mergedWith(p *purgeSet) []string {
+	if len(p.ents) == 0 || len(s.redirects) == 0 {
+		return nil
+	}
+	roots := map[string]bool{}
+	for id := range p.ents {
+		roots[s.canon(id)] = true
+	}
+	need := map[string]bool{}
+	for root := range roots {
+		need[root] = true
+	}
+	for from, into := range s.redirects {
+		if roots[into] {
+			need[from] = true
+		}
+	}
+	out := make([]string, 0, len(need))
+	for id := range need {
+		if !p.ents[id] {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, one)
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
 // Purge removes the values of the targets from the namespace's history. A
 // memory or state document that still exists is deleted first; events and
 // entities stay as stubs. Every log record that carried one of their values
@@ -349,6 +388,14 @@ func (n *Namespace) Purge(ctx context.Context, in PurgeInput) (*PurgeResult, err
 		return nil, Errorf(CodeNotFound,
 			"nothing in namespace %q has ever held %s, so nothing was purged. Check the IDs and keys: memory_search, state_list, event_list and entity_list find them",
 			n.name, strings.Join(names, ", ")).With("missing", names)
+	}
+
+	if need := ns.st.mergedWith(set); len(need) > 0 {
+		return nil, Errorf(CodeFailedPrecondition,
+			"%s merged with entities in this purge, so nothing was purged. A merge copies the name, aliases and attributes of the merged entity "+
+				"into the one it is merged into, and nothing records which values came from where; purging part of a merged entity would leave "+
+				"the rest holding them. Add these to targets as entity_id and purge again: %s",
+			plural(len(need), "entity was", "entities were"), strings.Join(need, ", ")).With("required", need)
 	}
 
 	b, err := ns.begin(ctx)

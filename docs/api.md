@@ -683,7 +683,7 @@ Returns:
 
 Remove the values of named memories, state documents, events or entities from the whole history, for good. *(admin, destructive)*
 
-Deleting stops a value from being returned, but the history keeps it: as_of and log_read still show it. Use log_purge when a value must be gone for good, such as a leaked secret or personal data under an erasure request. Name each item by ID, or by collection and key; purge never matches by content, so search first. A memory or state document that still exists is deleted. Every earlier record of the items is replaced by a stub that keeps only IDs, keys, versions and times, and snapshots and files of incomplete writes are rewritten or deleted. Events and entities stay as such stubs, marked purged. The IDs and keys themselves and reason stay in the log as the audit trail. Writes to the namespace wait while it runs. It cannot be undone, and Holdfast 0.1.0 can no longer open the namespace afterwards.
+Deleting stops a value from being returned, but the history keeps it: as_of and log_read still show it. Use log_purge when a value must be gone for good, such as a leaked secret or personal data under an erasure request. Name each item by ID, or by collection and key; purge never matches by content, so search first. A memory or state document that still exists is deleted. Every earlier record of the items is replaced by a stub that keeps only IDs, keys, versions and times, and snapshots and files of incomplete writes are rewritten or deleted. Events and entities stay as such stubs, marked purged. An entity must be purged together with every entity it was merged with (the survivor and everything merged into it); otherwise the purge is refused with failed_precondition and details.required lists the IDs to add. The IDs and keys themselves and reason stay in the log as the audit trail. Writes to the namespace wait while it runs. It cannot be undone, and Holdfast 0.1.0 can no longer open the namespace afterwards.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -802,7 +802,7 @@ Returns:
 | `collection` | string | Collection of a state document, together with key. Defaults to default. |
 | `key` | string | Key of a state document. It is deleted if it still exists. |
 | `event_id` | string | ID of an event. It stays in the timeline as a stub with only its id, type and time. |
-| `entity_id` | string | ID of an entity. It stays as a stub with only its id and type, and no name resolves to it. |
+| `entity_id` | string | ID of an entity. It stays as a stub with only its id and type, and no name resolves to it. Name every entity it was merged with too: the survivor and everything merged into it. |
 
 ### Record
 

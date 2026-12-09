@@ -245,6 +245,14 @@ aside. Reads of the past then show the items with `purged: true` and their
 values gone. Writes to the namespace wait while it runs. If the process
 stops part way, the next start finishes the purge.
 
+Entities that were merged are purged together. `entity_merge` copies the
+merged entity's name, aliases and attributes into the survivor, and nothing
+records afterwards which values came from where. So a purge that names any
+entity of a merged family, the survivor or one merged into it, must name all
+of them; otherwise it is refused with `failed_precondition`, nothing changes,
+and the error lists the IDs to add. To keep the survivor's own values, write
+them again after the purge with `entity_resolve` or `entity_update`.
+
 What it does not do:
 
 - **Reach copies.** Backups and other copies of the data directory still
@@ -255,8 +263,7 @@ What it does not do:
   encrypted volume.
 - **Remove identifiers.** The IDs and keys named, and the `reason`, stay in
   the log as the record of the purge. Do not put personal data in keys or
-  reasons. Names that a purged entity passed on to another one in an
-  `entity_merge` belong to that one now: purge it too to remove them.
+  reasons.
 - **Allow a downgrade.** Holdfast 0.1.0 cannot open a namespace that has
   been purged; `namespace_stats` reports `purges` for each namespace.
 
