@@ -377,7 +377,7 @@ func TestSnapshotCacheKeys(t *testing.T) {
 	// Whatever might leave an entry of the old namespace behind, it must not
 	// be found under the new one. (put itself refuses a namespace that is
 	// gone, which is checked right after.)
-	e.views.put(old, "s1", stale)
+	e.views.put(old, "s1", stale, e.views.generation(old))
 	if len(e.views.entries) != 0 {
 		t.Fatal("a snapshot of a deleted namespace was cached")
 	}

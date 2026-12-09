@@ -62,6 +62,7 @@ type snapHeader struct {
 	Embedder   string `json:"embedder,omitempty"`
 	Dims       int    `json:"dims,omitempty"`
 	NamesRev   uint64 `json:"names_rev"`
+	Purges     uint64 `json:"purges,omitempty"`
 }
 
 // snapItem is one line of a snapshot. Exactly one field is set.
@@ -147,7 +148,7 @@ func encodeSnapshot(st *state, crc uint32, offset int64) ([]byte, error) {
 	if err := line(snapHeader{
 		Format: 1, Seq: st.seq, TS: st.lastTS, CreatedAt: st.createdAt,
 		RecordCRC: crc, RecordOffset: offset, HistoryCap: st.historyCap,
-		Embedder: st.embedder, Dims: st.dims, NamesRev: st.namesRev,
+		Embedder: st.embedder, Dims: st.dims, NamesRev: st.namesRev, Purges: st.purges,
 	}); err != nil {
 		return nil, err
 	}
@@ -281,7 +282,7 @@ func decodeSnapshot(data []byte, historyCap int, vc vector.Config) (*state, *sna
 	st := newState(historyCap)
 	st.vecCfg = vc
 	st.seq, st.lastTS, st.createdAt = h.Seq, h.TS, h.CreatedAt
-	st.embedder, st.dims, st.namesRev = h.Embedder, h.Dims, h.NamesRev
+	st.embedder, st.dims, st.namesRev, st.purges = h.Embedder, h.Dims, h.NamesRev, h.Purges
 	var index *vector.IVF
 	if h.Dims > 0 {
 		index = vector.NewIVF(h.Dims, vc)
@@ -520,6 +521,11 @@ func checkAgainstLog(log *wal.Log, h *snapHeader) error {
 		return nil // the log starts right after it: there is nothing to compare
 	}
 	crc, _, err := log.Frame(h.Seq-1, h.RecordOffset)
+	if err != nil && h.RecordOffset > 0 {
+		// A purge that a crash interrupted may have moved the record within
+		// its segment; look it up without the hint.
+		crc, _, err = log.Frame(h.Seq-1, -1)
+	}
 	if err != nil {
 		return badSnapshot("record %d could not be read to check it against: %v", h.Seq, err)
 	}

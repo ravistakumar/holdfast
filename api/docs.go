@@ -15,7 +15,7 @@ var Groups = []struct{ Name, About string }{
 	{"event", "The append-only timeline of what happened: messages, tool calls, actions."},
 	{"entity", "Canonical people, projects and things that memories and events refer to."},
 	{"namespace", "Isolated spaces, one per agent, user, project or tenant."},
-	{"log", "The ordered record of every change: audit trail and change feed."},
+	{"log", "The ordered record of every change: audit trail and change feed, and the purge that removes values from it for good."},
 }
 
 // Markdown renders the operation reference as a Markdown document. It is the

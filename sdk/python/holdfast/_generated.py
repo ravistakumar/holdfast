@@ -19,6 +19,7 @@ __all__ = [
     "Memory",
     "MemoryHit",
     "NamespaceInfo",
+    "PurgeTarget",
     "Record",
     "StateDoc",
     "ContextGetResult",
@@ -46,6 +47,7 @@ __all__ = [
     "NamespaceCompactResult",
     "NamespaceDeleteResult",
     "LogReadResult",
+    "LogPurgeResult",
 ]
 
 
@@ -71,6 +73,10 @@ class Entity:
     """Arbitrary JSON object describing the entity."""
     merged_from: List[str] = field(default_factory=list)
     """IDs of entities that were merged into this one. They still resolve here."""
+    purged: bool = False
+    """True for a stub left by log_purge: the values of this entity were removed from the
+    history, and only its id, type, merged_from, times and seq remain.
+    """
 
     @classmethod
     def _from_json(cls, data: Dict[str, Any]) -> "Entity":
@@ -84,6 +90,7 @@ class Entity:
             aliases=data.get("aliases") or [],
             attributes=data.get("attributes") or {},
             merged_from=data.get("merged_from") or [],
+            purged=bool(data.get("purged")),
         )
 
 
@@ -143,6 +150,10 @@ class Event:
     """Arbitrary JSON detail, for example a tool call's input and output."""
     entities: List[str] = field(default_factory=list)
     """IDs of the entities this event involves."""
+    purged: bool = False
+    """True for a stub left by log_purge: the values of this event were removed from the
+    history, and only its id, type, ts and seq remain.
+    """
 
     @classmethod
     def _from_json(cls, data: Dict[str, Any]) -> "Event":
@@ -159,6 +170,7 @@ class Event:
             duration_ms=data.get("duration_ms"),
             payload=data.get("payload"),
             entities=data.get("entities") or [],
+            purged=bool(data.get("purged")),
         )
 
 
@@ -186,6 +198,10 @@ class Memory:
     """Provenance, for example an event ID or a URL."""
     embedding: List[float] = field(default_factory=list)
     """Unit-length embedding vector. Present only when include_embedding is true."""
+    purged: bool = False
+    """True for a stub left by log_purge: the values of this memory were removed from the
+    history, and only its id, times and seq remain.
+    """
 
     @classmethod
     def _from_json(cls, data: Dict[str, Any]) -> "Memory":
@@ -200,6 +216,7 @@ class Memory:
             entities=data.get("entities") or [],
             source=data.get("source"),
             embedding=data.get("embedding") or [],
+            purged=bool(data.get("purged")),
         )
 
 
@@ -229,6 +246,10 @@ class MemoryHit:
     """Provenance, for example an event ID or a URL."""
     embedding: List[float] = field(default_factory=list)
     """Unit-length embedding vector. Present only when include_embedding is true."""
+    purged: bool = False
+    """True for a stub left by log_purge: the values of this memory were removed from the
+    history, and only its id, times and seq remain.
+    """
     vector_score: Optional[float] = None
     """Cosine similarity between query and memory, from -1 to 1. Use this for absolute
     thresholds.
@@ -250,6 +271,7 @@ class MemoryHit:
             entities=data.get("entities") or [],
             source=data.get("source"),
             embedding=data.get("embedding") or [],
+            purged=bool(data.get("purged")),
             vector_score=data.get("vector_score"),
             text_score=data.get("text_score"),
         )
@@ -271,6 +293,24 @@ class NamespaceInfo:
         )
 
 
+class PurgeTarget(TypedDict, total=False):
+    """PurgeTarget, as passed in arguments. A dict with these keys:
+    memory_id: ID of a memory. It is deleted if it still exists.
+    collection: Collection of a state document, together with key. Defaults to default.
+    key: Key of a state document. It is deleted if it still exists.
+    event_id: ID of an event. It stays in the timeline as a stub with only its id, type and
+        time.
+    entity_id: ID of an entity. It stays as a stub with only its id and type, and no name
+        resolves to it.
+    """
+
+    memory_id: str
+    collection: str
+    key: str
+    event_id: str
+    entity_id: str
+
+
 @dataclass
 class Record:
     """Record, as returned by the server."""
@@ -281,7 +321,7 @@ class Record:
     """Commit time. Never decreases along the log."""
     op: str
     """What changed: namespace.meta, memory.put, memory.delete, state.put, state.delete,
-    event.append, entity.put or entity.merge.
+    event.append, entity.put, entity.merge or history.purge.
     """
     data: Any
     """The complete new image of what changed."""
@@ -323,6 +363,10 @@ class StateDoc:
     """Log sequence number of this version."""
     deleted: bool = False
     """True for the tombstone left by a delete. Appears in history only."""
+    purged: bool = False
+    """True for a stub left by log_purge: the values of this document were removed from the
+    history, and only its key, version, times and seq remain.
+    """
 
     @classmethod
     def _from_json(cls, data: Dict[str, Any]) -> "StateDoc":
@@ -335,6 +379,7 @@ class StateDoc:
             updated_at=data["updated_at"],
             seq=data["seq"],
             deleted=bool(data.get("deleted")),
+            purged=bool(data.get("purged")),
         )
 
 
@@ -703,6 +748,10 @@ class NamespaceStatsResult:
     """Commit time of oldest_seq: the earliest as_of that can still be read, apart from times
     before the namespace's first write, which read as empty.
     """
+    purges: Optional[int] = None
+    """How many log_purge calls have removed values from this namespace's history. Holdfast
+    0.1.0 cannot open a namespace that has been purged.
+    """
 
     @classmethod
     def _from_json(cls, data: Dict[str, Any]) -> "NamespaceStatsResult":
@@ -722,6 +771,7 @@ class NamespaceStatsResult:
             snapshot_seq=data.get("snapshot_seq"),
             oldest_seq=data.get("oldest_seq"),
             oldest_time=data.get("oldest_time"),
+            purges=data.get("purges"),
         )
 
 
@@ -811,6 +861,37 @@ class LogReadResult:
             records=[Record._from_json(v0) for v0 in data["records"]],
             next_after_seq=data["next_after_seq"],
             last_seq=data["last_seq"],
+        )
+
+
+@dataclass
+class LogPurgeResult:
+    """The result of log_purge."""
+
+    seq: int
+    """Sequence number of the history.purge record."""
+    records_redacted: int
+    """Log records whose values were replaced by stubs."""
+    segments_rewritten: int
+    """Log segment files rewritten."""
+    snapshots_rewritten: int
+    """Snapshot files rewritten without the values."""
+    snapshots_deleted: int
+    """Snapshot files deleted because they could not be read, and so could not be rewritten."""
+    torn_files_deleted: int
+    """Files of incomplete writes, set aside by crash recovery, that were deleted because they
+    may hold a value.
+    """
+
+    @classmethod
+    def _from_json(cls, data: Dict[str, Any]) -> "LogPurgeResult":
+        return cls(
+            seq=data["seq"],
+            records_redacted=data["records_redacted"],
+            segments_rewritten=data["segments_rewritten"],
+            snapshots_rewritten=data["snapshots_rewritten"],
+            snapshots_deleted=data["snapshots_deleted"],
+            torn_files_deleted=data["torn_files_deleted"],
         )
 
 
@@ -1692,7 +1773,7 @@ class Operations:
         Returns:
             NamespaceStatsResult: the result, with the fields name, exists, seq, updated_at,
             memories, state_docs, collections, events, entities, embedder, dimensions,
-            log_bytes, snapshot_seq, oldest_seq, oldest_time.
+            log_bytes, snapshot_seq, oldest_seq, oldest_time, purges.
         """
         arguments: Dict[str, Any] = {
             "namespace": namespace,
@@ -1805,3 +1886,42 @@ class Operations:
             "namespace": namespace,
         }
         return LogReadResult._from_json(self._call("log_read", arguments, True))
+
+    def log_purge(
+        self,
+        *,
+        targets: List[PurgeTarget],
+        reason: str,
+        namespace: Optional[str] = None,
+    ) -> LogPurgeResult:
+        """Remove the values of named memories, state documents, events or entities from the whole
+        history, for good.
+
+        Deleting stops a value from being returned, but the history keeps it: as_of and log_read
+        still show it. Use log_purge when a value must be gone for good, such as a leaked secret
+        or personal data under an erasure request. Name each item by ID, or by collection and
+        key; purge never matches by content, so search first. A memory or state document that
+        still exists is deleted. Every earlier record of the items is replaced by a stub that
+        keeps only IDs, keys, versions and times, and snapshots and files of incomplete writes
+        are rewritten or deleted. Events and entities stay as such stubs, marked purged. The IDs
+        and keys themselves and reason stay in the log as the audit trail. Writes to the
+        namespace wait while it runs. It cannot be undone, and Holdfast 0.1.0 can no longer open
+        the namespace afterwards.
+
+        Args:
+            targets: The items whose values to remove from the history, by ID or by collection
+                and key (1 to 1000). Search first to find them; purge never matches by content.
+            reason: A short label kept in the log with the purge, for the audit trail, for
+                example erasure-request-1234. Never the purged content.
+            namespace: Namespace to work in. Defaults to the client's namespace.
+
+        Returns:
+            LogPurgeResult: the result, with the fields seq, records_redacted,
+            segments_rewritten, snapshots_rewritten, snapshots_deleted, torn_files_deleted.
+        """
+        arguments: Dict[str, Any] = {
+            "targets": targets,
+            "reason": reason,
+            "namespace": namespace,
+        }
+        return LogPurgeResult._from_json(self._call("log_purge", arguments, True))

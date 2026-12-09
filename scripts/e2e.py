@@ -329,7 +329,7 @@ def part_basics(log):
     ops = (parse(raw) or {}).get("operations", [])
     core = sorted(o["name"] for o in ops if o.get("core"))
     everything = sorted(o["name"] for o in ops)
-    check("GET /v1/operations lists 25 operations, 12 of them core", len(everything) == 25 and len(core) == 12, (len(everything), len(core)))
+    check("GET /v1/operations lists 26 operations, 12 of them core", len(everything) == 26 and len(core) == 12, (len(everything), len(core)))
     status, raw = request("GET", "/v1/openapi.json")
     spec = parse(raw)
     check("GET /v1/openapi.json is OpenAPI 3.1 with a path per operation",
@@ -377,7 +377,7 @@ def part_documentation():
             "    'bad': call('memory_add', {'text': 'wrong field'})}))\n"))
         got = parse(out)
         check(f"docs/agent-guide.md:{line} python block builds tool definitions and hands errors back",
-              lambda: got["core"] == 12 and got["all"] == 25 and got["keys"] == ["description", "input_schema", "name"]
+              lambda: got["core"] == 12 and got["all"] == 26 and got["keys"] == ["description", "input_schema", "name"]
               and got["good"]["memory"]["id"].startswith("mem_") and got["bad"]["error"]["code"] == "invalid_argument",
               (out[:400], err[-400:]))
 
@@ -588,7 +588,7 @@ def part_stdio(core, everything):
 
     own = os.path.join(WORK, "stdio-data")
     rc, lines, out, err = stdio(["--data", own, "--tools", "admin"], [hello, listing, call("memory_add", {"content": "kept by the stdio server"})])
-    check("holdfast mcp --data serves all 25 tools from its own directory and stores a memory",
+    check("holdfast mcp --data serves all 26 tools from its own directory and stores a memory",
           lambda: rc == 0 and tool_names(lines[1]) == everything and tool(lines[2])[0] is False, (rc, out[:400], err[:300]))
     rc, lines, out, err = stdio(["--data", own], [listing, call("memory_search", {"query": "kept"})])
     check("a second run on that directory finds the memory, and offers the core set by default",
@@ -787,7 +787,7 @@ def part_keys(core, everything):
     status, a, raw = mcp("tools/list")
     check("MCP without a key: 401", status == 401, (status, raw[:300]))
     status, a, raw = mcp("tools/list", key=key)
-    check("on a server set to admin, a connection gets all 25 tools by default", lambda: status == 200 and tool_names(a) == everything, raw[:200])
+    check("on a server set to admin, a connection gets all 26 tools by default", lambda: status == 200 and tool_names(a) == everything, raw[:200])
     status, a, raw = mcp("tools/list", key=key, query="?tools=core")
     check("... and can narrow itself to the core set", lambda: tool_names(a) == core, raw[:200])
     mcp("tools/call", {"name": "state_put", "arguments": {"key": "who", "value": 1, "namespace": "audit"}}, key=key)

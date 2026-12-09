@@ -26,6 +26,11 @@ export interface Entity {
   updated_at: string;
   /** Log sequence number of the last write to this record. */
   seq: number;
+  /**
+   * True for a stub left by log_purge: the values of this entity were removed from the history, and
+   * only its id, type, merged_from, times and seq remain.
+   */
+  purged?: boolean;
 }
 
 /** EntityCandidate, as returned by the server. */
@@ -71,6 +76,11 @@ export interface Event {
   ts: string;
   /** Log sequence number, which orders events by when they were recorded. */
   seq: number;
+  /**
+   * True for a stub left by log_purge: the values of this event were removed from the history, and
+   * only its id, type, ts and seq remain.
+   */
+  purged?: boolean;
 }
 
 /** Memory, as returned by the server. */
@@ -95,6 +105,11 @@ export interface Memory {
   seq: number;
   /** Unit-length embedding vector. Present only when include_embedding is true. */
   embedding?: number[];
+  /**
+   * True for a stub left by log_purge: the values of this memory were removed from the history, and
+   * only its id, times and seq remain.
+   */
+  purged?: boolean;
 }
 
 /** MemoryHit, as returned by the server. */
@@ -119,6 +134,11 @@ export interface MemoryHit {
   seq: number;
   /** Unit-length embedding vector. Present only when include_embedding is true. */
   embedding?: number[];
+  /**
+   * True for a stub left by log_purge: the values of this memory were removed from the history, and
+   * only its id, times and seq remain.
+   */
+  purged?: boolean;
   /** Relevance used for ranking. Comparable within one response only. */
   score: number;
   /**
@@ -136,6 +156,22 @@ export interface NamespaceInfo {
   loaded: boolean;
 }
 
+/** PurgeTarget, as passed in arguments. */
+export interface PurgeTarget {
+  /** ID of a memory. It is deleted if it still exists. */
+  memory_id?: string;
+  /** Collection of a state document, together with key. Defaults to default. */
+  collection?: string;
+  /** Key of a state document. It is deleted if it still exists. */
+  key?: string;
+  /** ID of an event. It stays in the timeline as a stub with only its id, type and time. */
+  event_id?: string;
+  /**
+   * ID of an entity. It stays as a stub with only its id and type, and no name resolves to it.
+   */
+  entity_id?: string;
+}
+
 /** Record, as returned by the server. */
 export interface Record {
   /** Position in the namespace log, starting at 1 with no gaps. */
@@ -144,7 +180,7 @@ export interface Record {
   ts: string;
   /**
    * What changed: namespace.meta, memory.put, memory.delete, state.put, state.delete, event.append,
-   * entity.put or entity.merge.
+   * entity.put, entity.merge or history.purge.
    */
   op: string;
   /**
@@ -177,6 +213,11 @@ export interface StateDoc {
   updated_at: string;
   /** Log sequence number of this version. */
   seq: number;
+  /**
+   * True for a stub left by log_purge: the values of this document were removed from the history,
+   * and only its key, version, times and seq remain.
+   */
+  purged?: boolean;
 }
 
 // ---- arguments and results ----
@@ -904,6 +945,11 @@ export interface NamespaceStatsResult {
    * the namespace's first write, which read as empty.
    */
   oldest_time?: string;
+  /**
+   * How many log_purge calls have removed values from this namespace's history. Holdfast 0.1.0
+   * cannot open a namespace that has been purged.
+   */
+  purges?: number;
 }
 
 /** The arguments of namespace_reembed. */
@@ -995,6 +1041,44 @@ export interface LogReadResult {
    * caught up.
    */
   last_seq: number;
+}
+
+/** The arguments of log_purge. */
+export interface LogPurgeArgs {
+  /**
+   * The items whose values to remove from the history, by ID or by collection and key (1 to 1000).
+   * Search first to find them; purge never matches by content.
+   */
+  targets: PurgeTarget[];
+  /**
+   * A short label kept in the log with the purge, for the audit trail, for example
+   * erasure-request-1234. Never the purged content.
+   */
+  reason: string;
+  /**
+   * Namespace to work in: an isolated space, typically one per agent, user, project or tenant. Omit
+   * to use the default namespace.
+   */
+  namespace?: string;
+}
+
+/** The result of log_purge. */
+export interface LogPurgeResult {
+  /** Sequence number of the history.purge record. */
+  seq: number;
+  /** Log records whose values were replaced by stubs. */
+  records_redacted: number;
+  /** Log segment files rewritten. */
+  segments_rewritten: number;
+  /** Snapshot files rewritten without the values. */
+  snapshots_rewritten: number;
+  /** Snapshot files deleted because they could not be read, and so could not be rewritten. */
+  snapshots_deleted: number;
+  /**
+   * Files of incomplete writes, set aside by crash recovery, that were deleted because they may hold
+   * a value.
+   */
+  torn_files_deleted: number;
 }
 
 // ---- operations ----
@@ -1318,5 +1402,25 @@ export abstract class Operations {
    */
   logRead(args: LogReadArgs = {}): Promise<LogReadResult> {
     return this.send("log_read", args, true) as Promise<LogReadResult>;
+  }
+
+  /**
+   * Remove the values of named memories, state documents, events or entities from the whole history,
+   * for good.
+   *
+   * Deleting stops a value from being returned, but the history keeps it: as_of and log_read still
+   * show it. Use log_purge when a value must be gone for good, such as a leaked secret or personal
+   * data under an erasure request. Name each item by ID, or by collection and key; purge never
+   * matches by content, so search first. A memory or state document that still exists is deleted.
+   * Every earlier record of the items is replaced by a stub that keeps only IDs, keys, versions and
+   * times, and snapshots and files of incomplete writes are rewritten or deleted. Events and
+   * entities stay as such stubs, marked purged. The IDs and keys themselves and reason stay in the
+   * log as the audit trail. Writes to the namespace wait while it runs. It cannot be undone, and
+   * Holdfast 0.1.0 can no longer open the namespace afterwards.
+   *
+   * @see https://github.com/ravistakumar/holdfast/blob/main/docs/api.md#log_purge
+   */
+  logPurge(args: LogPurgeArgs): Promise<LogPurgeResult> {
+    return this.send("log_purge", args, true) as Promise<LogPurgeResult>;
   }
 }

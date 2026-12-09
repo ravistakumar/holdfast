@@ -22,6 +22,7 @@ type Memory struct {
 	UpdatedAt time.Time      `json:"updated_at"`
 	Seq       uint64         `json:"seq" desc:"Log sequence number of the last write to this record."`
 	Embedding []float32      `json:"embedding,omitempty" desc:"Unit-length embedding vector. Present only when include_embedding is true."`
+	Purged    bool           `json:"purged,omitempty" desc:"True for a stub left by log_purge: the values of this memory were removed from the history, and only its id, times and seq remain."`
 }
 
 // MemoryHit is a memory returned by a search, with its scores.
@@ -42,6 +43,7 @@ type StateDoc struct {
 	CreatedAt  time.Time       `json:"created_at"`
 	UpdatedAt  time.Time       `json:"updated_at"`
 	Seq        uint64          `json:"seq" desc:"Log sequence number of this version."`
+	Purged     bool            `json:"purged,omitempty" desc:"True for a stub left by log_purge: the values of this document were removed from the history, and only its key, version, times and seq remain."`
 }
 
 // Event is one entry in a namespace's timeline: a message, a tool call, an
@@ -59,6 +61,7 @@ type Event struct {
 	Entities   []string        `json:"entities,omitempty" desc:"IDs of the entities this event involves."`
 	TS         time.Time       `json:"ts" desc:"When the event happened."`
 	Seq        uint64          `json:"seq" desc:"Log sequence number, which orders events by when they were recorded."`
+	Purged     bool            `json:"purged,omitempty" desc:"True for a stub left by log_purge: the values of this event were removed from the history, and only its id, type, ts and seq remain."`
 }
 
 // Entity is a canonical thing that memories and events refer to: a person, an
@@ -73,6 +76,7 @@ type Entity struct {
 	CreatedAt  time.Time      `json:"created_at"`
 	UpdatedAt  time.Time      `json:"updated_at"`
 	Seq        uint64         `json:"seq" desc:"Log sequence number of the last write to this record."`
+	Purged     bool           `json:"purged,omitempty" desc:"True for a stub left by log_purge: the values of this entity were removed from the history, and only its id, type, merged_from, times and seq remain."`
 }
 
 // EntityRef points at an entity either by ID or by type and name.
@@ -93,7 +97,7 @@ type EntityCandidate struct {
 type Record struct {
 	Seq   uint64          `json:"seq" desc:"Position in the namespace log, starting at 1 with no gaps."`
 	TS    time.Time       `json:"ts" desc:"Commit time. Never decreases along the log."`
-	Op    string          `json:"op" desc:"What changed: namespace.meta, memory.put, memory.delete, state.put, state.delete, event.append, entity.put or entity.merge."`
+	Op    string          `json:"op" desc:"What changed: namespace.meta, memory.put, memory.delete, state.put, state.delete, event.append, entity.put, entity.merge or history.purge."`
 	Actor string          `json:"actor,omitempty" desc:"Identity of the caller that made the change, for example key:ci for the API key named ci. Absent when callers are anonymous (no API keys set)."`
 	Data  json.RawMessage `json:"data" desc:"The complete new image of what changed."`
 }
@@ -115,6 +119,7 @@ type NamespaceStats struct {
 	SnapshotSeq uint64         `json:"snapshot_seq,omitempty" desc:"Sequence number of the newest snapshot on disk. Opening the namespace replays only the records after it."`
 	OldestSeq   uint64         `json:"oldest_seq,omitempty" desc:"The earliest as_of_seq that can still be read. Absent when the whole history is kept; set once compaction has removed older history."`
 	OldestTime  *time.Time     `json:"oldest_time,omitempty" desc:"Commit time of oldest_seq: the earliest as_of that can still be read, apart from times before the namespace's first write, which read as empty."`
+	Purges      uint64         `json:"purges,omitempty" desc:"How many log_purge calls have removed values from this namespace's history. Holdfast 0.1.0 cannot open a namespace that has been purged."`
 }
 
 // AsOf selects a past point in a namespace's history. The zero value means

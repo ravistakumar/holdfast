@@ -677,7 +677,7 @@ func workload(t *testing.T, ns *Namespace) {
 	old := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	must(ns.AppendEvent(ctx, EventInput{Type: "message", Session: "s", Payload: json.RawMessage(`{"text":"hi"}`)}))(t)
 	must(ns.AppendEvent(ctx, EventInput{Type: "backfill", TS: &old, Entities: []EntityRef{{Type: "org", Name: "ACME"}}}))(t)
-	must(ns.AppendEvents(ctx, []EventInput{{Type: "tool_call", Tool: "grep"}, {Type: "observation"}}))(t)
+	calls := must(ns.AppendEvents(ctx, []EventInput{{Type: "tool_call", Tool: "grep", Payload: json.RawMessage(`{"pattern":"token"}`)}, {Type: "observation"}}))(t)
 
 	dup := must(ns.ResolveEntity(ctx, EntityResolve{Type: "org", Name: "Acme Corp", Attributes: map[string]any{"tier": "gold"}}))(t)
 	must(ns.AddMemory(ctx, MemoryInput{Content: "Acme Corp wants a token rotation", Entities: []EntityRef{{ID: dup.Entity.ID}}}))(t)
@@ -690,6 +690,12 @@ func workload(t *testing.T, ns *Namespace) {
 	must(ns.AppendEvent(ctx, EventInput{Type: "note", Entities: []EntityRef{{ID: dup.Entity.ID}}}))(t)
 	must(ns.AddMemory(ctx, MemoryInput{Content: "Acme Corp renewed", Entities: []EntityRef{{ID: dup.Entity.ID}}}))(t)
 	must(ns.PutState(ctx, StatePut{Key: "gone", Value: json.RawMessage(`"again"`)}))(t)
+
+	// A purge: of a memory deleted long ago, of a live document whose
+	// history goes back past a delete, and of a tool call. Then the purged
+	// key is written again.
+	must(ns.Purge(ctx, PurgeInput{Targets: []PurgeTarget{{MemoryID: c.ID}, {Key: "gone"}, {EventID: calls[0].ID}}, Reason: "workload"}))(t)
+	must(ns.PutState(ctx, StatePut{Key: "gone", Value: json.RawMessage(`"after the purge"`)}))(t)
 }
 
 // The property everything else rests on: state rebuilt from the log is

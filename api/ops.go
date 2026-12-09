@@ -179,6 +179,11 @@ type logReadParams struct {
 	nsParam
 }
 
+type historyPurgeParams struct {
+	engine.PurgeInput
+	nsParam
+}
+
 // --- the registry ----------------------------------------------------------
 
 func (s *Service) ns(name string) *engine.Namespace { return s.eng.Namespace(name) }
@@ -491,6 +496,19 @@ func operations() []*Operation {
 				"When the server compacts history (--retain-for, --retain-records), the log starts at the oldest record kept, and after_seq before it is an error naming oldest_seq.",
 		}, func(ctx context.Context, s *Service, p *logReadParams) (*engine.LogPage, error) {
 			return s.ns(p.Namespace).ReadLog(p.AfterSeq, p.Limit)
+		}),
+		define(Operation{
+			Name: "log_purge", Title: "Purge values from the history", Group: "log", Admin: true, Destructive: true, Idempotent: true,
+			Summary: "Remove the values of named memories, state documents, events or entities from the whole history, for good.",
+			Description: "Deleting stops a value from being returned, but the history keeps it: as_of and log_read still show it. " +
+				"Use log_purge when a value must be gone for good, such as a leaked secret or personal data under an erasure request. " +
+				"Name each item by ID, or by collection and key; purge never matches by content, so search first. " +
+				"A memory or state document that still exists is deleted. Every earlier record of the items is replaced by a stub that keeps only " +
+				"IDs, keys, versions and times, and snapshots and files of incomplete writes are rewritten or deleted. " +
+				"Events and entities stay as such stubs, marked purged. The IDs and keys themselves and reason stay in the log as the audit trail. " +
+				"Writes to the namespace wait while it runs. It cannot be undone, and Holdfast 0.1.0 can no longer open the namespace afterwards.",
+		}, func(ctx context.Context, s *Service, p *historyPurgeParams) (*engine.PurgeResult, error) {
+			return s.ns(p.Namespace).Purge(ctx, p.PurgeInput)
 		}),
 	}
 }

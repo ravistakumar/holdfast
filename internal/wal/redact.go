@@ -44,6 +44,10 @@ func redactStep(step, path string) {
 // some not; calling Redact again with the same replacements finishes the job
 // and rewrites a segment that is already done to the same bytes.
 //
+// Redact rewrites segments only. The files in which recovery set aside
+// incomplete writes (.torn-*) may hold copies of the same values; the caller
+// deletes them (the engine's purge does).
+//
 // Every index must be in a closed segment: rotate first. Nothing is changed
 // if any index or payload is refused. Reads wait while a segment is swapped,
 // so no read mixes the old file with the new one; appends are not held up.

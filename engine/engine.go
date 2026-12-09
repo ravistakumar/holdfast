@@ -91,6 +91,10 @@ type namespace struct {
 	// snapping is set while a background snapshot runs; bg waits for it.
 	snapping atomic.Bool
 	bg       sync.WaitGroup
+
+	// purgeGen counts purges, so that a time-travel view built while one ran
+	// is not cached. Guarded by Engine.views.mu.
+	purgeGen uint64
 }
 
 // Open opens the data directory in opts.Dir, creating it if needed.
@@ -330,8 +334,14 @@ func (e *Engine) load(name, dir string) (*namespace, error) {
 		}
 		return nil, Errorf(CodeInternal, "cannot replay the log of namespace %q: %v", name, err)
 	}
+	ns := &namespace{name: name, dir: dir, eng: e, log: log, st: st, snaps: snaps, snapSeq: fromSnapshot}
+	// A purge that a crash interrupted is finished before anyone reads.
+	if err := ns.finishPendingPurge(); err != nil {
+		log.Close()
+		return nil, err
+	}
 	e.log.Debug("namespace loaded", "namespace", name, "records", st.seq, "from_snapshot", fromSnapshot, "took", time.Since(start))
-	return &namespace{name: name, dir: dir, eng: e, log: log, st: st, snaps: snaps, snapSeq: fromSnapshot}, nil
+	return ns, nil
 }
 
 // loadSnapshot returns the state to replay the log onto: the newest snapshot
@@ -839,9 +849,13 @@ func (c *viewCache) get(ns *namespace, key string) *state {
 	return nil
 }
 
-func (c *viewCache) put(ns *namespace, key string, st *state) {
+func (c *viewCache) put(ns *namespace, key string, st *state, gen uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if ns.purgeGen != gen {
+		// Built from a history that a purge has changed since.
+		return
+	}
 	if ns.gone.Load() {
 		// Closed or deleted while the snapshot was being built. Nobody will
 		// ask for it again, and a deleted namespace's data should not be
@@ -853,6 +867,22 @@ func (c *viewCache) put(ns *namespace, key string, st *state) {
 	if len(c.entries) > c.max {
 		c.entries = append([]viewEntry(nil), c.entries[len(c.entries)-c.max:]...)
 	}
+}
+
+// generation returns the namespace's purge count, to pass to put.
+func (c *viewCache) generation(ns *namespace) uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return ns.purgeGen
+}
+
+// purge evicts every view of the namespace and keeps views being built now
+// from being cached: they may hold values the purge removed.
+func (c *viewCache) purge(ns *namespace) {
+	c.mu.Lock()
+	ns.purgeGen++
+	c.mu.Unlock()
+	c.forget(ns)
 }
 
 func (c *viewCache) forget(ns *namespace) {
@@ -908,11 +938,12 @@ func (e *Engine) snapshot(n *namespace, asOf AsOf) (st *state, head uint64, err 
 	if st := e.views.get(n, key); st != nil {
 		return st, 0, nil
 	}
+	gen := e.views.generation(n)
 	st, err = e.rebuild(n, asOf, stop)
 	if err != nil {
 		return nil, 0, err
 	}
-	e.views.put(n, key, st)
+	e.views.put(n, key, st, gen)
 	return st, 0, nil
 }
 

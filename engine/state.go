@@ -20,6 +20,7 @@ const (
 	OpEventAppend   = "event.append"   // Event
 	OpEntityPut     = "entity.put"     // Entity, created or replaced
 	OpEntityMerge   = "entity.merge"   // mergeImage
+	OpHistoryPurge  = "history.purge"  // purgeImage: values removed from the history (see purge.go)
 )
 
 // metaImage binds a namespace to one vector space. A later record with a
@@ -91,6 +92,8 @@ type state struct {
 	names     map[string]string // nameKey(type, normalized name or alias) -> entity ID
 	namesRev  uint64            // counts changes to names, so a caller can tell whether a lookup is still current
 	redirects map[string]string // merged-away entity ID -> surviving entity ID
+
+	purges uint64 // history.purge records applied
 }
 
 func newState(historyCap int) *state {
@@ -118,7 +121,8 @@ type memoryPut struct {
 
 // decodeImage turns the data of a record into the value it describes and
 // checks everything about it that does not depend on the state. It returns a
-// *metaImage, *memoryPut, *idImage, *StateDoc, *Event, *Entity or *mergeImage.
+// *metaImage, *memoryPut, *idImage, *StateDoc, *Event, *Entity, *mergeImage or
+// *purgeImage.
 //
 // This is the only place where logged bytes become values. The write path
 // calls it on a record before appending it, so a record that cannot be read
@@ -192,6 +196,23 @@ func decodeImage(rec *Record) (any, error) {
 			return nil, fmt.Errorf("merge needs two different entity ids")
 		}
 		return &img, nil
+	case OpHistoryPurge:
+		var img purgeImage
+		if err := json.Unmarshal(rec.Data, &img); err != nil {
+			return nil, err
+		}
+		// Only the structure is checked here: what a request may name is
+		// checked when the purge is requested, and those rules may change
+		// without making old logs unreadable.
+		if len(img.Targets) == 0 {
+			return nil, fmt.Errorf("purge names no targets")
+		}
+		for i, t := range img.Targets {
+			if !t.wellFormed() {
+				return nil, fmt.Errorf("purge target %d does not name exactly one item", i)
+			}
+		}
+		return &img, nil
 	}
 	return nil, fmt.Errorf("unknown operation; the log may have been written by a newer version of Holdfast")
 }
@@ -231,6 +252,8 @@ func (s *state) applyImage(rec *Record, image any) error {
 		s.putEntity(img)
 	case *mergeImage:
 		s.applyEntityMerge(img)
+	case *purgeImage:
+		s.applyPurge(img)
 	default:
 		err = fmt.Errorf("no decoded image")
 	}
@@ -379,8 +402,12 @@ func (s *state) applyEvent(e *Event) error {
 
 func nameKey(typ, normalized string) string { return typ + "\x00" + normalized }
 
-// entityKeys lists the name-index keys an entity occupies.
+// entityKeys lists the name-index keys an entity occupies. A purged entity
+// occupies none: nothing resolves to it by name.
 func entityKeys(e *Entity) []string {
+	if e.Purged {
+		return nil
+	}
 	keys := make([]string, 0, 1+len(e.Aliases))
 	keys = append(keys, nameKey(e.Type, normalizeName(e.Name)))
 	for _, a := range e.Aliases {
@@ -511,6 +538,7 @@ func (s *state) stats(name string) NamespaceStats {
 		Entities:   len(s.ents),
 		Embedder:   s.embedder,
 		Dimensions: s.dims,
+		Purges:     s.purges,
 	}
 	if s.seq > 0 {
 		ts := s.lastTS
