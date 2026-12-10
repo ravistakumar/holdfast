@@ -10,6 +10,7 @@ dependencies, one directory on disk.
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![CI](https://github.com/ravistakumar/holdfast/actions/workflows/ci.yml/badge.svg)](https://github.com/ravistakumar/holdfast/actions/workflows/ci.yml)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)
+[![M8ven Score](https://m8ven.ai/badge/mcp/ravistakumar-holdfast-aexy8s?v=7ee13ef41dbe05417855c4def219f021)](https://m8ven.ai/mcp/ravistakumar-holdfast-aexy8s?s=readme)
 
 **The problem.** An agent that runs for hours, or comes back next week, loses
 everything when its process ends. Keeping it means stitching together a
