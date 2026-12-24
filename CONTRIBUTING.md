@@ -106,7 +106,6 @@ They are welcome, and held to the same standard as any other. You are
 responsible for what you submit: read it, run it, and be able to explain it.
 Please do not open pull requests that you have not built and tested, and do
 not paste model output into issues as if it were a diagnosis you verified.
-Saying which parts were machine-written is appreciated, not required.
 
 ## Sign-off
 
