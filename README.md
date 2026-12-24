@@ -427,8 +427,21 @@ extensions is set before anyone depends on it, not moved afterwards.
 
 ## How this was built
 
-With coding agents, and the commit history says so: the `Co-Authored-By`
-lines name Claude. What stands behind the code:
+Holdfast is Ravi Subedi's idea: an agent's memories, state and history should
+live in one place, under one order, and survive a crash. The decisions that
+shaped it:
+
+- **The log is the truth.** Each namespace is one append-only log, and
+  everything you can query is rebuilt from it. Crash recovery, time travel and
+  the audit trail all come from that one mechanism.
+- **One definition per operation.** The HTTP endpoint, the MCP tool, the CLI
+  command and the reference come from the same entry, so they cannot drift.
+- **No dependencies.** One binary, builds that need no network, and nothing to
+  audit but this repository.
+
+[ARCHITECTURE.md](ARCHITECTURE.md) gives the reasons and the trade-offs.
+
+How it is tested:
 
 - **A replay test.** State changes only through the log, and
   `TestReplayReproducesLiveState` fails unless state rebuilt from the log is
