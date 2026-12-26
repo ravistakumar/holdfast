@@ -44,7 +44,14 @@ go install github.com/ravistakumar/holdfast/cmd/holdfast@v0.1.0
 starts the server with its data in a named volume and every setting
 documented in [docker-compose.yml](../docker-compose.yml). The CI `compose`
 job runs exactly that and the README's quick start against it on every push.
-A published image will follow.
+The published image needs no clone:
+
+```bash
+docker run -d -p 127.0.0.1:4653:4653 -v holdfast-data:/data ghcr.io/ravistakumar/holdfast:0.1.0
+```
+
+It is built for linux/amd64 and linux/arm64, and listens on all interfaces inside the container,
+so publish the port to `127.0.0.1` unless you have set `HOLDFAST_API_KEYS`.
 
 **From source**, with Go 1.24 or newer and nothing else:
 
