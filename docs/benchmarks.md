@@ -1,6 +1,6 @@
 # How the performance numbers were measured
 
-The README and [ARCHITECTURE.md](../ARCHITECTURE.md) quote a few numbers to
+[ARCHITECTURE.md](../ARCHITECTURE.md) quotes a few numbers to
 give a sense of scale. This page says where each one comes from, so that
 anyone can rerun it, and how far to trust it. They are a sanity check on one
 machine, not a benchmark suite and not a comparison with other systems.

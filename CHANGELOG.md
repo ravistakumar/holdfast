@@ -37,6 +37,9 @@ change the API; the log format stays readable by every later version.
 
 ### Changed
 
+- The README is shorter: one sentence, the demo film with a sharper copy
+  (`docs/demo.mp4`), the install and a first run. The details moved to
+  pages in `docs/`.
 - The documentation now says plainly that time travel showing deleted
   values is intended: an agent that can read a namespace, including over
   MCP with the default `core` tools, can read a deleted value with `as_of`.
