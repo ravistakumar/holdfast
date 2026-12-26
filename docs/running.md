@@ -51,7 +51,9 @@ docker run -d -p 127.0.0.1:4653:4653 -v holdfast-data:/data ghcr.io/ravistakumar
 ```
 
 It is built for linux/amd64 and linux/arm64, and listens on all interfaces inside the container,
-so publish the port to `127.0.0.1` unless you have set `HOLDFAST_API_KEYS`.
+so publish the port to `127.0.0.1` unless you have set `HOLDFAST_API_KEYS`. Compose keeps its data in a
+volume of its own (`holdfast_holdfast-data` from a clone named `holdfast`), so switching between the two
+starts with an empty one.
 
 **From source**, with Go 1.24 or newer and nothing else:
 
@@ -67,6 +69,8 @@ archive without git history it is `dev`.
 The download and `go install` commands above were written before the
 release existed and were checked against the release workflow's output, not
 run against the published release on the machine this page was written on.
+The `docker run` command was checked against the Dockerfile and the published
+image's manifest, not run.
 
 ## Three ways to run it
 

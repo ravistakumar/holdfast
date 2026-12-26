@@ -99,11 +99,16 @@ and provenance included), or with Go 1.24 or newer:
 go install github.com/ravistakumar/holdfast/cmd/holdfast@v0.1.0 && holdfast serve
 ```
 
-or with Docker, from the published image or from a clone:
+or with Docker, from the published image:
 
 ```bash
 docker run -d -p 127.0.0.1:4653:4653 -v holdfast-data:/data ghcr.io/ravistakumar/holdfast:0.1.0
-docker compose up -d   # from a clone, instead of the line above
+```
+
+or from a clone, which builds the image:
+
+```bash
+docker compose up -d
 ```
 
 Holdfast is now at `http://localhost:4653`, with its data in `./holdfast-data`
